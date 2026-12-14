@@ -1,10 +1,9 @@
 (() => {
   const $ = id => document.getElementById(id);
-  const KEY_DATA = 'ledger.accounts.v1', KEY_PREF = 'ledger.preferences.v1';
-  let accounts = read(KEY_DATA, []), prefs = read(KEY_PREF, {}), filter = 'all', client = null, session = null;
+  const KEY_DATA = 'ledger.accounts.v1', KEY_PREF = 'ledger.preferences.v1', KEY_ACCESS = 'ledger.access.v1';
+  let accounts = read(KEY_DATA, []), prefs = read(KEY_PREF, {}), filter = 'all', accessKey = localStorage.getItem(KEY_ACCESS) || '', syncing = false;
   const config = window.LEDGER_CONFIG || {};
-  const configured = window.supabase && config.supabaseUrl && config.supabaseAnonKey && !config.supabaseAnonKey.startsWith('YOUR_');
-  if (configured) client = window.supabase.createClient(config.supabaseUrl, config.supabaseAnonKey);
+  const endpoint = config.syncUrl || (config.supabaseUrl ? config.supabaseUrl.replace(/\/$/, '') + '/functions/v1/ledger-sync' : '');
   function read(k, fallback){try{return JSON.parse(localStorage.getItem(k)) ?? fallback}catch{return fallback}}
   function save(){localStorage.setItem(KEY_DATA,JSON.stringify(accounts));localStorage.setItem(KEY_PREF,JSON.stringify(prefs))}
   function toast(msg){const el=$('toast');el.textContent=msg;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2800)}
@@ -28,6 +27,7 @@
   }
   function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
   function escAttr(s){return esc(s)}
+  function setStatus(text){$('cloudStatus').textContent=text}
   function parseCSV(text){
     const first=text.split(/\r?\n/,1)[0]||'', delim=(first.match(/;/g)||[]).length>(first.match(/,/g)||[]).length?';':',';
     const rows=[];let row=[],cell='',quoted=false;
@@ -48,31 +48,59 @@
       map.set(account_number||name.toLowerCase(),a)});
     if(!map.size)throw Error('لم يتم العثور على سجلات صالحة. لم يتم تغيير البيانات الحالية.');
     accounts=[...map.values()];save();render();toast('تم استيراد '+accounts.length+' حساب. تم تجاوز '+skipped+' سجل غير صالح.');
+    if(accessKey) sync();
+  }
+  async function request(method, body){
+    const headers={'x-ledger-key':accessKey,'apikey':config.supabaseAnonKey,'Content-Type':'application/json'};
+    const res=await fetch(endpoint,{method,headers,...(body?{body:JSON.stringify(body)}:{})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok)throw Error(data.error||'تعذر الاتصال بالسحابة ('+res.status+')');
+    return data;
+  }
+  function preferenceRows(){return Object.entries(prefs).filter(([,p])=>p.is_favorite||p.is_blocked).map(([account_key,p])=>({account_key,is_favorite:!!p.is_favorite,is_blocked:!!p.is_blocked}))}
+  function today(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
+  async function sync(){
+    if(!accessKey||syncing)return;
+    syncing=true;setStatus('جارٍ المزامنة…');
+    try{
+      const payload=accounts.map(a=>({account_key:key(a),account_number:a.account_number||null,customer_name:a.customer_name,balance:a.balance,currency:a.currency||'YER'}));
+      const result=await request('POST',{accounts:payload,preferences:preferenceRows(),imported_on:today()});
+      setStatus('متصل • '+result.count+' حساب');
+    }catch(err){setStatus('تعذر الاتصال');toast(err.message)}
+    finally{syncing=false}
+  }
+  async function connect(){
+    const candidate=$('accessKey').value.trim();
+    if(candidate.length<32){toast('رمز الوصول غير مكتمل');return}
+    accessKey=candidate;localStorage.setItem(KEY_ACCESS,accessKey);$('accessKey').value='';
+    try{
+      setStatus('جارٍ التحقق…');
+      const remote=await request('GET');
+      if(remote.accounts?.length){
+        accounts=remote.accounts.map(a=>({account_number:a.account_number||'',customer_name:a.customer_name,balance:Number(a.balance),currency:a.currency||'YER'}));
+        const merged={...prefs};
+        for(const p of remote.preferences||[])merged[p.account_key]={is_favorite:p.is_favorite,is_blocked:p.is_blocked};
+        prefs=merged;save();render();
+      }else if(accounts.length){
+        if(confirm('السحابة فارغة، هل تريد رفع الحسابات الموجودة على هذا الجهاز لتصبح مشتركة بين أجهزتك؟')) await sync();
+      }
+      $('accessPanel').classList.add('hidden');$('changeAccess').classList.remove('hidden');
+      setStatus('متصل • '+accounts.length+' حساب');toast('تم ربط هذا الجهاز بدفتر الأرصدة');
+    }catch(err){accessKey='';localStorage.removeItem(KEY_ACCESS);setStatus('غير متصل');toast(err.message)}
   }
   document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));b.classList.add('active');filter=b.dataset.filter;render()}));
   $('search').addEventListener('input',render);
   $('shuffle').addEventListener('click',()=>{for(let i=accounts.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[accounts[i],accounts[j]]=[accounts[j],accounts[i]]}render()});
   $('csvFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{importCSV(await f.text())}catch(err){toast(err.message||'تعذر قراءة الملف')}e.target.value=''});
-  $('accountList').addEventListener('click',e=>{const b=e.target.closest('button[data-action]');if(!b)return;const k=b.dataset.key;prefs[k]=prefs[k]||{};if(b.dataset.action==='favorite')prefs[k].is_favorite=!prefs[k].is_favorite;else prefs[k].is_blocked=!prefs[k].is_blocked;save();render()});
-  $('authToggle').addEventListener('click',()=>$('authPanel').classList.toggle('hidden'));
-  async function auth(mode){if(!client){toast('أضف Publishable/anon key في config.js أولاً');return}const email=$('email').value.trim(),password=$('password').value;if(!email||!password){toast('أدخل البريد الإلكتروني وكلمة المرور');return}
-    const res=mode==='signup'?await client.auth.signUp({email,password}):await client.auth.signInWithPassword({email,password});
-    if(res.error){$('authMessage').textContent=res.error.message;return}session=res.data.session;$('authMessage').textContent=mode==='signup'?'تم إنشاء الحساب. تحقق من بريدك إذا طُلب ذلك.':'تم تسجيل الدخول.';updateCloud();if(session)toast('تم تسجيل الدخول بنجاح')}
-  $('signIn').addEventListener('click',()=>auth('signin'));$('signUp').addEventListener('click',()=>auth('signup'));
-  function updateCloud(){$('cloudStatus').textContent=session?'متصل بالسحابة':configured?'غير مسجل الدخول':'وضع محلي';$('authToggle').textContent=session?'الحساب متصل':'تسجيل الدخول'}
-  async function sync(){
-    if(!client){toast('أكمل إعداد المفتاح العام في config.js');return}
-    const {data:{session:s}}=await client.auth.getSession();session=s;if(!session){toast('سجّل الدخول أولاً');$('authPanel').classList.remove('hidden');updateCloud();return}
-    const today=new Date().toISOString().slice(0,10),uid=session.user.id;
-    const payload=accounts.map(a=>({user_id:uid,account_number:a.account_number||null,customer_name:a.customer_name,balance:a.balance,currency:a.currency,imported_on:today}));
-    const {error:delError}=await client.from('accounts').delete().eq('imported_on',today);
-    if(delError){toast('تعذرت تهيئة المزامنة: '+delError.message);return}
-    if(payload.length){const {error}=await client.from('accounts').insert(payload);if(error){toast('فشلت المزامنة: '+error.message);return}}
-    const prefRows=Object.entries(prefs).filter(([,p])=>p.is_favorite||p.is_blocked).map(([account_key,p])=>({user_id:uid,account_key,is_favorite:!!p.is_favorite,is_blocked:!!p.is_blocked}));
-    if(prefRows.length){const {error}=await client.from('account_preferences').upsert(prefRows,{onConflict:'user_id,account_key'});if(error){toast('تمت مزامنة الأرصدة دون التفضيلات: '+error.message);return}}
-    toast('اكتملت مزامنة '+payload.length+' حساب');updateCloud();
-  }
+  $('accountList').addEventListener('click',e=>{const b=e.target.closest('button[data-action]');if(!b)return;const k=b.dataset.key;prefs[k]=prefs[k]||{};if(b.dataset.action==='favorite')prefs[k].is_favorite=!prefs[k].is_favorite;else prefs[k].is_blocked=!prefs[k].is_blocked;save();render();sync()});
+  $('connect').addEventListener('click',connect);
+  $('changeAccess').addEventListener('click',()=>{$('accessPanel').classList.remove('hidden');$('changeAccess').classList.add('hidden')});
   $('sync').addEventListener('click',sync);
-  if(client){client.auth.getSession().then(({data})=>{session=data.session;updateCloud()});client.auth.onAuthStateChange((_event,s)=>{session=s;updateCloud()})}else updateCloud();
+  if(accessKey){
+    request('GET').then(remote=>{
+      if(remote.accounts?.length){accounts=remote.accounts.map(a=>({account_number:a.account_number||'',customer_name:a.customer_name,balance:Number(a.balance),currency:a.currency||'YER'}));for(const p of remote.preferences||[])prefs[p.account_key]={is_favorite:p.is_favorite,is_blocked:p.is_blocked};save();render()}
+      setStatus('متصل • '+accounts.length+' حساب');$('changeAccess').classList.remove('hidden');
+    }).catch(err=>{localStorage.removeItem(KEY_ACCESS);accessKey='';setStatus('يلزم رمز الوصول');$('accessPanel').classList.remove('hidden');toast(err.message)});
+  }else setStatus('محلي • غير مربوط');
   render();
 })();
