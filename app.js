@@ -76,11 +76,12 @@
     try{
       setStatus('جارٍ التحقق…');
       const remote=await request('GET');
+      const merged={...prefs};
+      for(const p of remote.preferences||[])merged[p.account_key]={is_favorite:p.is_favorite,is_blocked:p.is_blocked};
+      prefs=merged;
       if(remote.accounts?.length){
         accounts=remote.accounts.map(a=>({account_number:a.account_number||'',customer_name:a.customer_name,balance:Number(a.balance),currency:a.currency||'YER'}));
-        const merged={...prefs};
-        for(const p of remote.preferences||[])merged[p.account_key]={is_favorite:p.is_favorite,is_blocked:p.is_blocked};
-        prefs=merged;save();render();
+        save();render();
       }else if(accounts.length){
         if(confirm('السحابة فارغة، هل تريد رفع الحسابات الموجودة على هذا الجهاز لتصبح مشتركة بين أجهزتك؟')) await sync();
       }
@@ -98,7 +99,10 @@
   $('sync').addEventListener('click',sync);
   if(accessKey){
     request('GET').then(remote=>{
-      if(remote.accounts?.length){accounts=remote.accounts.map(a=>({account_number:a.account_number||'',customer_name:a.customer_name,balance:Number(a.balance),currency:a.currency||'YER'}));for(const p of remote.preferences||[])prefs[p.account_key]={is_favorite:p.is_favorite,is_blocked:p.is_blocked};save();render()}
+      for(const p of remote.preferences||[])prefs[p.account_key]={is_favorite:p.is_favorite,is_blocked:p.is_blocked};
+      if(remote.accounts?.length){accounts=remote.accounts.map(a=>({account_number:a.account_number||'',customer_name:a.customer_name,balance:Number(a.balance),currency:a.currency||'YER'}));save();render()}
+      else save();
+      $('accessPanel').classList.add('hidden');
       setStatus('متصل • '+accounts.length+' حساب');$('changeAccess').classList.remove('hidden');
     }).catch(err=>{localStorage.removeItem(KEY_ACCESS);accessKey='';setStatus('يلزم رمز الوصول');$('accessPanel').classList.remove('hidden');toast(err.message)});
   }else setStatus('محلي • غير مربوط');
