@@ -14,13 +14,13 @@
 <body>
   <header class="topbar">
     <div class="brand"><div class="brand-mark">د</div><div><h1>دفتر الأرصدة</h1><p>إدارة أرصدة العملاء اليومية</p></div></div>
-    <div class="top-actions"><span id="cloudStatus" class="status">وضع محلي</span><button id="authToggle" class="button ghost">تسجيل الدخول</button></div>
+    <div class="top-actions"><span id="cloudStatus" class="status">جارٍ التهيئة</span><button id="changeAccess" class="button ghost hidden">إعداد الرمز</button></div>
   </header>
   <main class="container">
-    <section id="authPanel" class="panel auth-panel hidden">
-      <div><h2>حساب المزامنة السحابية</h2><p class="muted">أنشئ حساباً أو سجّل الدخول لمزامنة بياناتك مع Supabase.</p></div>
-      <div class="auth-fields"><input id="email" type="email" placeholder="البريد الإلكتروني"><input id="password" type="password" placeholder="كلمة المرور"><button id="signIn" class="button">دخول</button><button id="signUp" class="button secondary">إنشاء حساب</button></div>
-      <p id="authMessage" class="muted"></p>
+    <section id="accessPanel" class="panel access-panel">
+      <div><h2>ربط دفتر الأرصدة بأجهزتك</h2><p class="muted">أدخل رمز الوصول الخاص بك مرة واحدة على كل جهاز. سيُحفظ على هذا الجهاز وتتم المزامنة تلقائياً.</p></div>
+      <div class="access-fields"><input id="accessKey" type="password" autocomplete="off" placeholder="رمز الوصول الخاص"><button id="connect" class="button">ربط الجهاز</button></div>
+      <p class="hint">احتفظ بالرمز في مكان آمن ولا تشاركه مع الآخرين.</p>
     </section>
     <section class="summary-grid">
       <article class="summary-card"><span>إجمالي الحسابات</span><strong id="totalCount">0</strong></article>
@@ -30,23 +30,21 @@
     </section>
     <section class="panel toolbar">
       <div class="tabs" role="tablist">
-        <button class="tab active" data-filter="all">الكل</button>
-        <button class="tab" data-filter="credit">دائن</button>
-        <button class="tab" data-filter="debit">مدين</button>
-        <button class="tab" data-filter="favorites">المفضلة</button>
+        <button class="tab active" data-filter="all">الكل</button><button class="tab" data-filter="credit">دائن</button>
+        <button class="tab" data-filter="debit">مدين</button><button class="tab" data-filter="favorites">المفضلة</button>
       </div>
       <div class="tools">
         <input id="search" class="search" type="search" placeholder="ابحث بالاسم أو رقم الحساب...">
         <button id="shuffle" class="button secondary">ترتيب عشوائي</button>
         <label class="button upload">استيراد كشف CSV<input id="csvFile" type="file" accept=".csv,text/csv"></label>
-        <button id="sync" class="button">مزامنة السحابة</button>
+        <button id="sync" class="button">مزامنة الآن</button>
       </div>
       <p class="hint">استيراد كشف جديد يستبدل أرصدة الكشف السابق، مع الاحتفاظ بالمفضلة والمحظورات.</p>
     </section>
     <div class="list-heading"><h2>حسابات العملاء</h2><span id="visibleCount" class="muted">0 حساب</span></div>
     <section id="accountList" class="account-grid"></section>
     <section id="emptyState" class="panel empty"><div class="empty-icon">＋</div><h3>لا توجد حسابات بعد</h3><p>استورد كشف الحساب بصيغة CSV لعرض العملاء وأرصدتهم هنا.</p></section>
-    <footer>دفتر الأرصدة <span>•</span> نسخة أولية قابلة للتطوير</footer>
+    <footer>دفتر الأرصدة <span>•</span> نسخة قابلة للتطوير</footer>
   </main>
   <div id="toast" class="toast" role="status"></div>
 </body>
