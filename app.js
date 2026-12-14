@@ -17,7 +17,7 @@
       .filter(a=>(a.customer_name+' '+(a.account_number||'')).toLowerCase().includes(q));
     $('accountList').innerHTML=shown.map(a=>{const k=key(a),p=prefs[k]||{};return `
       <article class="account-card"><div class="account-head"><div><div class="account-name">${esc(a.customer_name)}</div><div class="account-number">${esc(a.account_number||'بدون رقم حساب')}</div></div><span class="muted">${a.balance>0?'دائن':a.balance<0?'مدين':'متوازن'}</span></div>
-      <div class="balance ${a.balance>0?'credit':a.balance<0?'debit':''}">${a.balance<0?'−':''}${money(a.balance,a.currency)}</div>
+      <div class="balance ${a.balance>0?'credit':a.balance<0?'debit':''}">${a.balance===null||a.balance===undefined?'الرصيد غير محدد':(a.balance<0?'−':'')+money(a.balance,a.currency)}</div>
       <div class="card-actions"><button class="icon-button ${p.is_favorite?'on':''}" data-action="favorite" data-key="${escAttr(k)}">${p.is_favorite?'★ مفضلة':'☆ أضف للمفضلة'}</button><button class="icon-button" data-action="block" data-key="${escAttr(k)}">إخفاء الحساب</button></div></article>`}).join('');
     $('emptyState').classList.toggle('hidden',shown.length>0);
     $('visibleCount').textContent=shown.length+' حساب';
