@@ -8,7 +8,7 @@
   function read(k, fallback){try{return JSON.parse(localStorage.getItem(k)) ?? fallback}catch{return fallback}}
   function save(){localStorage.setItem(KEY_DATA,JSON.stringify(accounts));localStorage.setItem(KEY_PREF,JSON.stringify(prefs))}
   function toast(msg){const el=$('toast');el.textContent=msg;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2800)}
-  function money(v,c){return new Intl.NumberFormat('ar',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Math.abs(v))+' '+(c||'YER')}
+  function money(v,c){const labels={YER:'ريال يمني',YRN:'ريال يمني جديد',SAR:'ريال سعودي',USD:'دولار'};return new Intl.NumberFormat('ar',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Math.abs(v))+' '+(labels[c||'YER']||c||'YER')}
   function key(a){return a.account_number ? a.account_number+':'+(a.currency||'YER') : a.customer_name.trim().toLowerCase()+':'+(a.currency||'YER')}
   function render(){
     const q=$('search').value.trim().toLowerCase();
