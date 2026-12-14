@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <meta name="description" content="دفتر الأرصدة - إدارة أرصدة العملاء اليومية">
+  <title>دفتر الأرصدة</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><div class="brand-mark">د</div><div><h1>دفتر الأرصدة</h1><p>إدارة أرصدة العملاء اليومية</p></div></div>
+    <div class="top-actions"><span id="cloudStatus" class="status">وضع محلي</span><button id="authToggle" class="button ghost">تسجيل الدخول</button></div>
+  </header>
+  <main class="container">
+    <section id="authPanel" class="panel auth-panel hidden">
+      <div><h2>حساب المزامنة السحابية</h2><p class="muted">أنشئ حساباً أو سجّل الدخول لمزامنة بياناتك مع Supabase.</p></div>
+      <div class="auth-fields"><input id="email" type="email" placeholder="البريد الإلكتروني"><input id="password" type="password" placeholder="كلمة المرور"><button id="signIn" class="button">دخول</button><button id="signUp" class="button secondary">إنشاء حساب</button></div>
+      <p id="authMessage" class="muted"></p>
+    </section>
+    <section class="summary-grid">
+      <article class="summary-card"><span>إجمالي الحسابات</span><strong id="totalCount">0</strong></article>
+      <article class="summary-card positive"><span>إجمالي الدائن</span><strong id="creditTotal">0</strong></article>
+      <article class="summary-card negative"><span>إجمالي المدين</span><strong id="debitTotal">0</strong></article>
+      <article class="summary-card"><span>المفضلة</span><strong id="favoriteCount">0</strong></article>
+    </section>
+    <section class="panel toolbar">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-filter="all">الكل</button>
+        <button class="tab" data-filter="credit">دائن</button>
+        <button class="tab" data-filter="debit">مدين</button>
+        <button class="tab" data-filter="favorites">المفضلة</button>
+      </div>
+      <div class="tools">
+        <input id="search" class="search" type="search" placeholder="ابحث بالاسم أو رقم الحساب...">
+        <button id="shuffle" class="button secondary">ترتيب عشوائي</button>
+        <label class="button upload">استيراد كشف CSV<input id="csvFile" type="file" accept=".csv,text/csv"></label>
+        <button id="sync" class="button">مزامنة السحابة</button>
+      </div>
+      <p class="hint">استيراد كشف جديد يستبدل أرصدة الكشف السابق، مع الاحتفاظ بالمفضلة والمحظورات.</p>
+    </section>
+    <div class="list-heading"><h2>حسابات العملاء</h2><span id="visibleCount" class="muted">0 حساب</span></div>
+    <section id="accountList" class="account-grid"></section>
+    <section id="emptyState" class="panel empty"><div class="empty-icon">＋</div><h3>لا توجد حسابات بعد</h3><p>استورد كشف الحساب بصيغة CSV لعرض العملاء وأرصدتهم هنا.</p></section>
+    <footer>دفتر الأرصدة <span>•</span> نسخة أولية قابلة للتطوير</footer>
+  </main>
+  <div id="toast" class="toast" role="status"></div>
+</body>
+</html>
