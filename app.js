@@ -9,7 +9,7 @@
   function save(){localStorage.setItem(KEY_DATA,JSON.stringify(accounts));localStorage.setItem(KEY_PREF,JSON.stringify(prefs))}
   function toast(msg){const el=$('toast');el.textContent=msg;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2800)}
   function money(v,c){return new Intl.NumberFormat('ar',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Math.abs(v))+' '+(c||'YER')}
-  function key(a){return a.account_number || a.customer_name.trim().toLowerCase()}
+  function key(a){return a.account_number ? a.account_number+':'+(a.currency||'YER') : a.customer_name.trim().toLowerCase()+':'+(a.currency||'YER')}
   function render(){
     const q=$('search').value.trim().toLowerCase();
     const shown=accounts.filter(a=>!prefs[key(a)]?.is_blocked)
@@ -46,7 +46,7 @@
     const map=new Map();let skipped=0;
     rows.slice(1).forEach(r=>{const name=(r[ni]||'').trim(),balance=normalizeNum(r[bi]);if(!name||balance===null){skipped++;return}
       const account_number=ai>=0?(r[ai]||'').trim():'';const a={account_number,customer_name:name,balance,currency:ci>=0&&r[ci]?r[ci].trim().toUpperCase():'YER'};
-      map.set(account_number||name.toLowerCase(),a)});
+      map.set((account_number||name.toLowerCase())+':'+a.currency,a)});
     if(!map.size)throw Error('لم يتم العثور على سجلات صالحة. لم يتم تغيير البيانات الحالية.');
     accounts=[...map.values()];save();render();toast('تم استيراد '+accounts.length+' حساب. تم تجاوز '+skipped+' سجل غير صالح.');
     if(sessionToken) sync();
