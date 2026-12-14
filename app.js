@@ -1,6 +1,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const KEY_DATA = 'ledger.accounts.v1', KEY_PREF = 'ledger.preferences.v1', KEY_SESSION = 'ledger.session.v1';
+  localStorage.removeItem('ledger.access.v1');
   let accounts = read(KEY_DATA, []), prefs = read(KEY_PREF, {}), filter = 'all', sessionToken = localStorage.getItem(KEY_SESSION) || '', syncing = false;
   const config = window.LEDGER_CONFIG || {};
   const endpoint = config.syncUrl || (config.supabaseUrl ? config.supabaseUrl.replace(/\/$/, '') + '/functions/v1/ledger-sync' : '');
