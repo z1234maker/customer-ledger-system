@@ -114,9 +114,12 @@ Deno.serve(async (req: Request) => {
   for (const account of body.accounts) {
     const old = existingByKey.get(account.account_key);
     if (!old) addedCount++;
-    else if (Number(old.balance) !== (account.balance == null ? NaN : Number(account.balance)) ||
-      old.balance == null !== (account.balance == null) ||
-      old.customer_name !== account.customer_name || old.currency !== (account.currency || "YER")) changedCount++;
+    else {
+      const balanceDiff = old.balance == null
+        ? account.balance != null
+        : account.balance == null || Number(old.balance) !== Number(account.balance);
+      if (balanceDiff || old.customer_name !== account.customer_name || old.currency !== (account.currency || "YER")) changedCount++;
+    }
   }
 
   const { error } = await db.rpc("ledger_replace_snapshot", {
