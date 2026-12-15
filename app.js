@@ -4,6 +4,21 @@
   localStorage.removeItem('ledger.access.v1');
   let accounts = read(KEY_DATA, []), prefs = read(KEY_PREF, {}), filter = 'all', sessionToken = localStorage.getItem(KEY_SESSION) || '', syncing = false;
   const config = window.LEDGER_CONFIG || {};
+  async function requestNotificationPermissionOnLaunch(){
+    try{
+      const plugin=window.Capacitor?.Plugins?.LocalNotifications;
+      if(!plugin || !window.Capacitor?.isNativePlatform?.()) return;
+      let permission=await plugin.checkPermissions();
+      if(permission.display!=='granted' && permission.display!=='denied'){
+        permission=await plugin.requestPermissions();
+      }else if(permission.display==='prompt' || permission.display==='prompt-with-rationale'){
+        permission=await plugin.requestPermissions();
+      }
+      if(permission.display==='granted') console.info('تم تفعيل إذن الإشعارات');
+      else console.info('إذن الإشعارات غير مفعل');
+    }catch(error){console.warn('تعذر طلب إذن الإشعارات:',error)}
+  }
+  requestNotificationPermissionOnLaunch();
   const endpoint = config.syncUrl || (config.supabaseUrl ? config.supabaseUrl.replace(/\/$/, '') + '/functions/v1/ledger-sync' : '');
   function read(k, fallback){try{return JSON.parse(localStorage.getItem(k)) ?? fallback}catch{return fallback}}
   function save(){localStorage.setItem(KEY_DATA,JSON.stringify(accounts));localStorage.setItem(KEY_PREF,JSON.stringify(prefs))}
