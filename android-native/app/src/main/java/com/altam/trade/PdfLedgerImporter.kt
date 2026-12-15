@@ -25,7 +25,7 @@ object PdfLedgerImporter {
 
                 for (line in stripper.lines) {
                     val name = column(line, 35f, 230f)
-                    val number = digits(column(line, 230f, 305f)).trim()
+                    val number = digits(column(line, 230f, 305f)).filter { it.isDigit() }
                     val rawCurrency = column(line, 310f, 372f).replace(" ", "")
                     if (name.isBlank() || number.length !in 4..12 || rawCurrency.isBlank()) continue
 
@@ -41,6 +41,8 @@ object PdfLedgerImporter {
                     val debitText = column(line, 460f, 535f)
                     val credit = parseAmount(creditText)
                     val debit = parseAmount(debitText)
+                    if (creditText.isNotBlank() && credit == null) error("تعذر قراءة مبلغ الدائن للحساب: $number")
+                    if (debitText.isNotBlank() && debit == null) error("تعذر قراءة مبلغ المدين للحساب: $number")
                     if (credit != null && debit != null) error("يوجد صف يحتوي مبلغاً في عمودي المدين والدائن: $number")
                     val balance = when {
                         credit != null -> credit
