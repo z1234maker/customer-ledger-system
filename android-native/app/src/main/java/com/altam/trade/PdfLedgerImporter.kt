@@ -23,7 +23,10 @@ object PdfLedgerImporter {
                 val allText = stripper.getText(document)
                 val rows = linkedMapOf<String, Account>()
 
-                for (line in stripper.lines) {
+                // The PDF writes each table column as a separate text block. Collecting
+                // writeString() calls as independent rows splits one visual row into fragments.
+                // Rebuild physical page lines from every positioned character before reading columns.
+                for (line in stripper.positionedLines()) {
                     val name = column(line, 35f, 230f)
                     val number = digits(column(line, 230f, 305f)).filter { it.isDigit() }
                     val rawCurrency = column(line, 310f, 372f).replace(" ", "").replace("ﻻ", "لا")
@@ -38,7 +41,7 @@ object PdfLedgerImporter {
                     }
 
                     val creditText = column(line, 372f, 460f)
-                    val debitText = column(line, 460f, 535f)
+                    val debitText = column(line, 460f, 545f)
                     val credit = parseAmount(creditText)
                     val debit = parseAmount(debitText)
                     if (creditText.isNotBlank() && credit == null) error("تعذر قراءة مبلغ الدائن للحساب: $number")
@@ -74,9 +77,25 @@ object PdfLedgerImporter {
     }
 
     private class PositionedLedgerStripper : PDFTextStripper() {
-        val lines = mutableListOf<List<TextPosition>>()
+        private val positions = mutableListOf<TextPosition>()
+
         override fun writeString(text: String, textPositions: MutableList<TextPosition>) {
-            if (textPositions.isNotEmpty()) lines.add(textPositions.toList())
+            if (textPositions.isNotEmpty()) positions.addAll(textPositions)
+        }
+
+        fun positionedLines(): List<List<TextPosition>> {
+            val sorted = positions.sortedBy { it.yDirAdj }
+            val result = mutableListOf<MutableList<TextPosition>>()
+            var lineY = Float.NaN
+            for (position in sorted) {
+                if (result.isEmpty() || kotlin.math.abs(position.yDirAdj - lineY) > 4.5f) {
+                    result.add(mutableListOf())
+                    lineY = position.yDirAdj
+                }
+                result.last().add(position)
+                lineY = result.last().map { it.yDirAdj }.average().toFloat()
+            }
+            return result
         }
     }
 
