@@ -36,8 +36,9 @@ class LedgerRepository(context:Context) {
   val r=request("GET");val a=mutableListOf<Account>();val f=mutableSetOf<String>()
   val rows=r.optJSONArray("accounts")?:JSONArray()
   for(i in 0 until rows.length()){val x=rows.getJSONObject(i);a.add(Account(x.optString("account_key"),x.optString("customer_name"),if(x.isNull("balance")) null else x.optDouble("balance"),x.optString("currency","YER"),x.optString("account_number").ifBlank{null},x.optBoolean("changed_since_previous"),if(x.isNull("previous_balance")) null else x.optDouble("previous_balance"),if(x.isNull("change_amount")) null else x.optDouble("change_amount")))}
-  val ps=r.optJSONArray("preferences")?:JSONArray()
-  for(i in 0 until ps.length()){val x=ps.getJSONObject(i);if(x.optBoolean("is_favorite"))f.add(x.optString("account_key"))}
+  val ps=r.optJSONArray("preferences")?:JSONArray();val blocked=mutableSetOf<String>()
+  for(i in 0 until ps.length()){val x=ps.getJSONObject(i);val key=x.optString("account_key");if(x.optBoolean("is_favorite"))f.add(key);if(x.optBoolean("is_blocked"))blocked.add(key)}
+  a.removeAll { it.key in blocked }
   val importedOn=if(rows.length()>0) rows.getJSONObject(0).optString("imported_on").ifBlank{null} else null
   return Triple(a,f,importedOn)
  }
