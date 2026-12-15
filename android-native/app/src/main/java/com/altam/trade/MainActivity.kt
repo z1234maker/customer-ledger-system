@@ -2,6 +2,8 @@ package com.altam.trade
 import android.Manifest
 import android.app.*
 import android.content.Intent
+import android.media.Ringtone
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -50,7 +52,18 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  var reminders by remember{mutableStateOf(readReminders(c))};var query by remember{mutableStateOf("")};var tab by remember{mutableIntStateOf(0)}
  var code by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var now by remember{mutableLongStateOf(System.currentTimeMillis())}
  var showPermissionDialog by remember{mutableStateOf(false)}
+ var showSettings by remember{mutableStateOf(false)}
+ var menuExpanded by remember{mutableStateOf(false)}
+ var alertSoundUri by remember{mutableStateOf(readAlertSound(c))}
  val notificationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){showPermissionDialog=needsSpecialPermissions(c)}
+ val ringtonePicker=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()){result->
+  if(result.resultCode==android.app.Activity.RESULT_OK){
+   val picked=if(Build.VERSION.SDK_INT>=33) result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI,Uri::class.java) else @Suppress("DEPRECATION") result.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+   alertSoundUri=picked?.toString() ?: ""
+   c.getSharedPreferences("altam_settings",0).edit().putString("alert_sound_uri",alertSoundUri).apply()
+   ReminderReceiver.recreateChannel(c)
+  }
+ }
  LaunchedEffect(Unit){
   if(Build.VERSION.SDK_INT>=33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -60,8 +73,43 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  LaunchedEffect(Unit){if(repo.connected())try{val x=repo.load();accounts=x.first;favorites=x.second;if(repo.shouldNotifyForImport(x.third))showImportNotification(c,accounts.size,x.third)}catch(e:Exception){error=e.message?:"تعذر التحميل"}}
  val shown=accounts.filter{a->(if(query.isNotBlank()) true else when(tab){0->(a.balance?:0.0)<0;1->(a.balance?:0.0)>0;2->a.key in favorites;else->false})&&(query.isBlank()||listOf(a.name,a.currency,a.balance?.toString()?: "",a.number?:"").any{it.contains(query,true)})}.sortedWith(compareByDescending<Account>{it.changed}.thenBy{it.name})
  CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { MaterialTheme(colorScheme=lightColorScheme(primary=ink,secondary=gold,background=Color(0xFFF3F5F7))){
- Scaffold(topBar={TopAppBar(title={Column{Text("التام للتجارة",fontWeight=FontWeight.Bold);Text("إدارة ومتابعة أرصدة العملاء",fontSize=12.sp,color=Color.Gray)}},actions={IconButton(onClick={scope.launch{busy=true;try{val x=repo.load();accounts=x.first;favorites=x.second;if(repo.shouldNotifyForImport(x.third))showImportNotification(c,accounts.size,x.third);error=""}catch(e:Exception){error=e.message?:"تعذر التحديث"};busy=false}}){Icon(Icons.Default.Sync,"تحديث")}})},bottomBar={NavigationBar{listOf("المدين","الدائن","المفضلة","التنبيهات").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Icon(listOf(Icons.Default.TrendingDown,Icons.Default.TrendingUp,Icons.Default.Star,Icons.Default.Notifications)[i],null)},label={Text(s)})}}}){pad->
+ Scaffold(topBar={TopAppBar(
+  navigationIcon={if(showSettings)IconButton(onClick={showSettings=false}){Icon(Icons.Default.ArrowBack,"رجوع")}},
+  title={Column{Text(if(showSettings)"إعدادات التنبيه" else "التام للتجارة",fontWeight=FontWeight.Bold);Text(if(showSettings)"اختيار صوت التذكيرات" else "إدارة ومتابعة أرصدة العملاء",fontSize=12.sp,color=Color.Gray)}},
+  actions={
+   if(!showSettings) IconButton(onClick={scope.launch{busy=true;try{val x=repo.load();accounts=x.first;favorites=x.second;if(repo.shouldNotifyForImport(x.third))showImportNotification(c,accounts.size,x.third);error=""}catch(e:Exception){error=e.message?:"تعذر التحديث"};busy=false}}){Icon(Icons.Default.Sync,"تحديث")}
+   Box { IconButton(onClick={menuExpanded=true}){Icon(Icons.Default.MoreVert,"المزيد")}
+    DropdownMenu(expanded=menuExpanded,onDismissRequest={menuExpanded=false}){
+     DropdownMenuItem(text={Text("إعدادات أصوات التنبيه")},leadingIcon={Icon(Icons.Default.Notifications,null)},onClick={menuExpanded=false;showSettings=true})
+    }
+   }
+  }
+ )},bottomBar={if(!showSettings)NavigationBar{listOf("المدين","الدائن","المفضلة","التنبيهات").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Icon(listOf(Icons.Default.TrendingDown,Icons.Default.TrendingUp,Icons.Default.Star,Icons.Default.Notifications)[i],null)},label={Text(s)})}}}){pad->
  Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=16.dp)){
+  if(showSettings){
+   AlertSoundSettings(
+    selectedUri=alertSoundUri,
+    onChoose={
+     val intent=Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply{
+      putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE,RingtoneManager.TYPE_ALARM)
+      putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE,"اختر صوت تنبيه التام للتجارة")
+      putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT,true)
+      putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT,true)
+      putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,alertSoundUri.takeIf{it.isNotBlank()}?.let{Uri.parse(it)})
+     }
+     ringtonePicker.launch(intent)
+    },
+    onSilent={
+     alertSoundUri=""
+     c.getSharedPreferences("altam_settings",0).edit().putString("alert_sound_uri","").apply()
+     ReminderReceiver.recreateChannel(c)
+    },
+    onPreview={
+     val uri=alertSoundUri.takeIf{it.isNotBlank()}?.let{Uri.parse(it)} ?: if(alertSoundUri==null) RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) else null
+     uri?.let{RingtoneManager.getRingtone(c,it)?.play()}
+    }
+   )
+  }else{
   if(showPermissionDialog) AlertDialog(
    onDismissRequest={showPermissionDialog=false},
    title={Text("إكمال إعداد التنبيهات",fontWeight=FontWeight.Bold)},
@@ -103,9 +151,34 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
     }}
    }}
   }
+  }
  }
 }}
 }
+
+@Composable private fun AlertSoundSettings(selectedUri:String?,onChoose:()->Unit,onSilent:()->Unit,onPreview:()->Unit){
+ val c=LocalContext.current
+ val soundLabel=when{
+  selectedUri==""->"صامت — بدون صوت"
+  selectedUri==null->"صوت المنبه الافتراضي"
+  else->try{RingtoneManager.getRingtone(c,Uri.parse(selectedUri))?.getTitle(c) ?: "نغمة مختارة"}catch(_:Exception){"نغمة مختارة"}
+ }
+ Column(Modifier.fillMaxWidth().padding(top=20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
+  Card(colors=CardDefaults.cardColors(containerColor=Color.White),modifier=Modifier.fillMaxWidth()){
+   Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+    Icon(Icons.Default.NotificationsActive,null,tint=gold)
+    Text("صوت تنبيهات التذكير",fontWeight=FontWeight.Bold,fontSize=18.sp,color=ink)
+    Text("الصوت الحالي: $soundLabel",color=Color.Gray)
+    Button(onClick=onChoose,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.MusicNote,null);Spacer(Modifier.width(8.dp));Text("اختيار نغمة من الجهاز")}
+    OutlinedButton(onClick=onPreview,enabled=selectedUri!="",modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.PlayArrow,null);Spacer(Modifier.width(8.dp));Text("معاينة الصوت")}
+    TextButton(onClick=onSilent,modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.VolumeOff,null);Spacer(Modifier.width(8.dp));Text("إيقاف صوت التنبيه")}
+   }
+  }
+  Text("يتم تطبيق الصوت المختار على التذكيرات القادمة. يمكنك تغيير الصوت في أي وقت من قائمة النقاط الثلاث أعلى الشاشة.",fontSize=13.sp,color=Color.Gray)
+ }
+}
+
+private fun readAlertSound(c:android.content.Context):String?=c.getSharedPreferences("altam_settings",0).getString("alert_sound_uri",null)
 
 private fun needsSpecialPermissions(c:android.content.Context):Boolean {
  val alarmMissing=Build.VERSION.SDK_INT>=31 && !(c.getSystemService(android.content.Context.ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms()
