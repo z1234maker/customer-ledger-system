@@ -75,7 +75,7 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
      val snapshot=withContext(Dispatchers.IO){PdfLedgerImporter.parse(c,uri)}
      val result=repo.importSnapshot(snapshot,"كشف PDF")
      val loaded=repo.load();accounts=loaded.first;favorites=loaded.second
-     info="اكتملت المزامنة: تمت معالجة "+snapshot.accounts.size+" حساباً بتاريخ "+snapshot.importedOn+". تم تحديث الأرصدة المتغيرة وإضافة الحسابات الجديدة مع الاحتفاظ بالحسابات الأخرى."
+     info="اكتملت المزامنة: "+result.optInt("added_count")+" حساب جديد، "+result.optInt("changed_count")+" رصيد متغير، "+result.optInt("unchanged_count")+" دون تغيير. الإجمالي "+snapshot.accounts.size+" حساب بتاريخ "+snapshot.importedOn+". الحسابات الأخرى والمفضلة محفوظة."
      error=""
      if(repo.shouldNotifyForImport(loaded.third))showImportNotification(c,accounts.size,loaded.third)
     }catch(e:Exception){info="";error=e.message?: "تعذرت قراءة أو مزامنة ملف PDF"}
