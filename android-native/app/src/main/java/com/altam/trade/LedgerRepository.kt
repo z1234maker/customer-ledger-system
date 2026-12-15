@@ -16,7 +16,8 @@ class LedgerRepository(context:Context) {
  private val prefs=EncryptedSharedPreferences.create(context,"altam_secure",MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
  private val endpoint="https://ydzmvcqpudymulwxftly.supabase.co/functions/v1/ledger-sync"
  private val publicKey="sb_publishable_tzB3tjLFR1vvCafPLTiiPg_nNlavsfA"
- fun connected()=!prefs.getString("session",null).isNullOrBlank()\n fun shouldNotifyForImport(date:String?):Boolean { if(date.isNullOrBlank()) return false; val old=prefs.getString("last_import_date",null); prefs.edit().putString("last_import_date",date).apply(); return old!=null && old!=date }
+ fun connected()=!prefs.getString("session",null).isNullOrBlank()
+ fun shouldNotifyForImport(date:String?):Boolean { if(date.isNullOrBlank()) return false; val old=prefs.getString("last_import_date",null); prefs.edit().putString("last_import_date",date).apply(); return old!=null && old!=date }
  private suspend fun request(method:String,body:JSONObject?=null,auth:Boolean=false)=withContext(Dispatchers.IO) {
   val c=URL(endpoint).openConnection() as HttpURLConnection
   try {
@@ -34,10 +35,11 @@ class LedgerRepository(context:Context) {
  suspend fun load():Triple<List<Account>,Set<String>,String?> {
   val r=request("GET");val a=mutableListOf<Account>();val f=mutableSetOf<String>()
   val rows=r.optJSONArray("accounts")?:JSONArray()
-  for(i in 0 until rows.length()){val x=rows.getJSONObject(i);a.add(Account(x.optString("account_key"),x.optString("customer_name"),x.optDouble("balance"),x.optString("currency","YER"),x.optString("account_number").ifBlank{null}))}
+  for(i in 0 until rows.length()){val x=rows.getJSONObject(i);a.add(Account(x.optString("account_key"),x.optString("customer_name"),if(x.isNull("balance")) null else x.optDouble("balance"),x.optString("currency","YER"),x.optString("account_number").ifBlank{null}))}
   val ps=r.optJSONArray("preferences")?:JSONArray()
   for(i in 0 until ps.length()){val x=ps.getJSONObject(i);if(x.optBoolean("is_favorite"))f.add(x.optString("account_key"))}
-  val importedOn=if(rows.length()>0) rows.getJSONObject(0).optString("imported_on").ifBlank{null} else null\n  return Triple(a,f,importedOn)
+  val importedOn=if(rows.length()>0) rows.getJSONObject(0).optString("imported_on").ifBlank{null} else null
+  return Triple(a,f,importedOn)
  }
  suspend fun saveFavorites(accounts:List<Account>,favorites:Set<String>) {
   val a=JSONArray();accounts.forEach{x->a.put(JSONObject().put("account_key",x.key).put("account_number",x.number?:JSONObject.NULL).put("customer_name",x.name).put("balance",x.balance?:JSONObject.NULL).put("currency",x.currency))}
