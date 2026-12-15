@@ -9,7 +9,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-data class Account(val key:String,val name:String,val balance:Double,val currency:String,val number:String?)
+data class Account(val key:String,val name:String,val balance:Double?,val currency:String,val number:String?)
 data class Reminder(val id:Int,val title:String,val detail:String,val at:Long)
 
 class LedgerRepository(context:Context) {
@@ -40,7 +40,7 @@ class LedgerRepository(context:Context) {
   return a to f
  }
  suspend fun saveFavorites(accounts:List<Account>,favorites:Set<String>) {
-  val a=JSONArray();accounts.forEach{x->a.put(JSONObject().put("account_key",x.key).put("account_number",x.number?:JSONObject.NULL).put("customer_name",x.name).put("balance",x.balance).put("currency",x.currency))}
+  val a=JSONArray();accounts.forEach{x->a.put(JSONObject().put("account_key",x.key).put("account_number",x.number?:JSONObject.NULL).put("customer_name",x.name).put("balance",x.balance?:JSONObject.NULL).put("currency",x.currency))}
   val p=JSONArray();accounts.forEach{x->p.put(JSONObject().put("account_key",x.key).put("is_favorite",x.key in favorites).put("is_blocked",false))}
   request("POST",JSONObject().put("accounts",a).put("preferences",p).put("imported_on",java.time.LocalDate.now().toString()))
  }
