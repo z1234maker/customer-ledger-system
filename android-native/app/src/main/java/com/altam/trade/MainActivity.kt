@@ -95,7 +95,7 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
       putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE,"اختر صوت تنبيه التام للتجارة")
       putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT,true)
       putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT,true)
-      putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,alertSoundUri.takeIf{it.isNotBlank()}?.let{Uri.parse(it)})
+      putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,alertSoundUri?.takeIf{it.isNotBlank()}?.let{Uri.parse(it)})
      }
      ringtonePicker.launch(intent)
     },
