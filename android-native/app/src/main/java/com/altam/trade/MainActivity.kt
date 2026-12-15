@@ -72,7 +72,7 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
      Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween,modifier=Modifier.fillMaxWidth()){Text(a.name,fontWeight=FontWeight.Bold,fontSize=17.sp,modifier=Modifier.weight(1f));Text(if(a.balance==null)"غير محدد" else if(a.balance<0)"مدين" else if(a.balance>0)"دائن" else "متوازن",color=if((a.balance?:0.0)<0)red else green)}
      Text(money(a.balance)+" "+a.currency,fontSize=23.sp,fontWeight=FontWeight.Bold,color=ink)
      if(!a.number.isNullOrBlank())Text("رقم الحساب: "+a.number,color=Color.Gray,fontSize=12.sp)
-     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){OutlinedButton(onClick={favorites=if(a.key in favorites)favorites-a.key else favorites+a.key;scope.launch{try{repo.saveFavorites(accounts,favorites)}catch(e:Exception){error=e.message?:"تعذر حفظ المفضلة"}}},modifier=Modifier.weight(1f)){Icon(if(a.key in favorites)Icons.Default.Star else Icons.Default.StarBorder,null);Text(if(a.key in favorites)"إزالة المفضلة" else "حفظ في المفضلة")}
+     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){OutlinedButton(onClick={favorites=if(a.key in favorites)favorites-a.key else favorites+a.key;scope.launch{try{repo.setFavorite(a.key,a.key in favorites)}catch(e:Exception){error=e.message?:"تعذر حفظ المفضلة"}}},modifier=Modifier.weight(1f)){Icon(if(a.key in favorites)Icons.Default.Star else Icons.Default.StarBorder,null);Text(if(a.key in favorites)"إزالة المفضلة" else "حفظ في المفضلة")}
       Button(onClick={pickReminder(c,a){r->reminders=reminders+r;writeReminders(c,reminders);ReminderReceiver.schedule(c,r)}},modifier=Modifier.weight(1f)){Icon(Icons.Default.Alarm,null);Text("إنشاء تذكير")}}
      }
     }}
