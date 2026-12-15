@@ -48,7 +48,9 @@
       const account_number=ai>=0?(r[ai]||'').trim():'';const a={account_number,customer_name:name,balance,currency:ci>=0&&r[ci]?r[ci].trim().toUpperCase():'YER'};
       map.set((account_number||name.toLowerCase())+':'+a.currency,a)});
     if(!map.size)throw Error('لم يتم العثور على سجلات صالحة. لم يتم تغيير البيانات الحالية.');
-    accounts=[...map.values()];save();render();toast('تم استيراد '+accounts.length+' حساب. تم تجاوز '+skipped+' سجل غير صالح.');
+    const incoming=[...map.values()], merged=new Map(accounts.map(a=>[key(a),a]));let added=0,changed=0;
+    incoming.forEach(a=>{const k=key(a),old=merged.get(k);if(!old)added++;else if(Number(old.balance)!==Number(a.balance)||old.customer_name!==a.customer_name)changed++;merged.set(k,a)});
+    accounts=[...merged.values()];save();render();toast('تمت مزامنة '+incoming.length+' حساب • جديد: '+added+' • تغيّر: '+changed+' • محفوظ سابقاً: '+(accounts.length-incoming.length)+'. تم تجاوز '+skipped+' سجل غير صالح.');
     if(sessionToken) sync();
   }
   async function request(method, body){
