@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -73,7 +74,7 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
     busy=true;error="";info="جارٍ قراءة الكشف ومزامنة الحسابات…"
     try{
      val snapshot=withContext(Dispatchers.IO){PdfLedgerImporter.parse(c,uri)}
-     val result=repo.importSnapshot(snapshot,"كشف PDF")
+     val result=repo.importSnapshot(snapshot,sourceDisplayName(c,uri))
      val loaded=repo.load();accounts=loaded.first;favorites=loaded.second
      info="اكتملت المزامنة: "+result.optInt("added_count")+" حساب جديد، "+result.optInt("changed_count")+" رصيد متغير، "+result.optInt("unchanged_count")+" دون تغيير. الإجمالي "+snapshot.accounts.size+" حساب بتاريخ "+snapshot.importedOn+". الحسابات الأخرى والمفضلة محفوظة."
      error=""
@@ -225,3 +226,9 @@ private fun showImportNotification(c:android.content.Context,count:Int,date:Stri
  val n=NotificationCompat.Builder(c,"ledger_updates").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("تم تحديث أرصدة العملاء").setContentText("تم تحديث "+count+" حساب بتاريخ "+(date?:"")).setAutoCancel(true).build()
  try{manager.notify(81001,n)}catch(_:SecurityException){}
 }
+
+private fun sourceDisplayName(c:android.content.Context,uri:Uri):String = try {
+ c.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use { cursor ->
+  if(cursor.moveToFirst()) cursor.getString(cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)) else null
+ }?.takeIf{it.isNotBlank()} ?: "كشف PDF"
+} catch(_:Exception) { "كشف PDF" }
