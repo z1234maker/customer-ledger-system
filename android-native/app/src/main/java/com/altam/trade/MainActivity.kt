@@ -49,15 +49,35 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  var accounts by remember{mutableStateOf(listOf<Account>())};var favorites by remember{mutableStateOf(setOf<String>())}
  var reminders by remember{mutableStateOf(readReminders(c))};var query by remember{mutableStateOf("")};var tab by remember{mutableIntStateOf(0)}
  var code by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var now by remember{mutableLongStateOf(System.currentTimeMillis())}
+ var showPermissionDialog by remember{mutableStateOf(false)}
+ val notificationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){showPermissionDialog=needsSpecialPermissions(c)}
+ LaunchedEffect(Unit){
+  if(Build.VERSION.SDK_INT>=33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+   notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+  }else showPermissionDialog=needsSpecialPermissions(c)
+ }
  LaunchedEffect(Unit){while(true){now=System.currentTimeMillis();delay(1000)}}
  LaunchedEffect(Unit){if(repo.connected())try{val x=repo.load();accounts=x.first;favorites=x.second;if(repo.shouldNotifyForImport(x.third))showImportNotification(c,accounts.size,x.third)}catch(e:Exception){error=e.message?:"تعذر التحميل"}}
  val shown=accounts.filter{a->(if(query.isNotBlank()) true else when(tab){0->(a.balance?:0.0)<0;1->(a.balance?:0.0)>0;2->a.key in favorites;else->false})&&(query.isBlank()||listOf(a.name,a.currency,a.balance?.toString()?: "",a.number?:"").any{it.contains(query,true)})}
  CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { MaterialTheme(colorScheme=lightColorScheme(primary=ink,secondary=gold,background=Color(0xFFF3F5F7))){
  Scaffold(topBar={TopAppBar(title={Column{Text("التام للتجارة",fontWeight=FontWeight.Bold);Text("إدارة ومتابعة أرصدة العملاء",fontSize=12.sp,color=Color.Gray)}},actions={IconButton(onClick={scope.launch{busy=true;try{val x=repo.load();accounts=x.first;favorites=x.second;if(repo.shouldNotifyForImport(x.third))showImportNotification(c,accounts.size,x.third);error=""}catch(e:Exception){error=e.message?:"تعذر التحديث"};busy=false}}){Icon(Icons.Default.Sync,"تحديث")}})},bottomBar={NavigationBar{listOf("المدين","الدائن","المفضلة","التنبيهات").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Icon(listOf(Icons.Default.TrendingDown,Icons.Default.TrendingUp,Icons.Default.Star,Icons.Default.Notifications)[i],null)},label={Text(s)})}}}){pad->
  Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=16.dp)){
+  if(showPermissionDialog) AlertDialog(
+   onDismissRequest={showPermissionDialog=false},
+   title={Text("إكمال إعداد التنبيهات",fontWeight=FontWeight.Bold)},
+   text={Text("لضمان وصول تنبيهات متابعة العملاء، اسمح بالإشعارات والمنبهات الدقيقة. الظهور فوق التطبيقات اختياري ويمكن تفعيله عند الحاجة.")},
+   confirmButton={
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)){
+     if(Build.VERSION.SDK_INT>=31 && !(c.getSystemService(android.content.Context.ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms())
+      OutlinedButton(onClick={showPermissionDialog=false;c.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+c.packageName)))},modifier=Modifier.fillMaxWidth()){Text("السماح بالمنبهات الدقيقة")}
+     if(!Settings.canDrawOverlays(c))
+      OutlinedButton(onClick={showPermissionDialog=false;c.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+c.packageName)))},modifier=Modifier.fillMaxWidth()){Text("السماح بالظهور فوق التطبيقات (اختياري)")}
+     TextButton(onClick={showPermissionDialog=false},modifier=Modifier.align(Alignment.End)){Text("لاحقاً")}
+    }
+   }
+  )
   Spacer(Modifier.height(8.dp));OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("بحث باسم العميل أو العملة أو الرصيد")},leadingIcon={Icon(Icons.Default.Search,null)})
   if(error.isNotBlank())Text(error,color=red,modifier=Modifier.padding(6.dp))
-  PermissionPanel()
   if(!repo.connected()){
    Card(Modifier.fillMaxWidth().padding(top=12.dp),colors=CardDefaults.cardColors(containerColor=Color.White)){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
     Text("ربط قاعدة البيانات الحالية",fontWeight=FontWeight.Bold,fontSize=18.sp);Text("أدخل رمز الوصول الحالي للدفتر. لا يُحفظ الرمز الأصلي؛ تحفظ جلسة الجهاز مشفرة.")
@@ -82,17 +102,10 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
 }}
 }
 
-@Composable private fun PermissionPanel(){
- val c=LocalContext.current;val ask=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){}
- Card(Modifier.fillMaxWidth().padding(top=12.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFFFFFBF1))){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
-  Text("إعداد صلاحيات التنبيهات",fontWeight=FontWeight.Bold)
-  Text("الإشعارات: لعرض تنبيه العميل عند حلول الموعد.")
-  Button(onClick={if(Build.VERSION.SDK_INT>=33)ask.launch(Manifest.permission.POST_NOTIFICATIONS)}){Text("تفعيل الإشعارات")}
-  Text("المنبهات الدقيقة: لتحديد وقت التنبيه بدقة حتى عند إغلاق الشاشة.")
-  OutlinedButton(onClick={if(Build.VERSION.SDK_INT>=31)c.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+c.packageName)))}){Text("إعداد المنبهات الدقيقة")}
-  Text("الظهور فوق التطبيقات اختياري، ولا يلزم لصوت المنبه أو إشعار النظام.")
-  OutlinedButton(onClick={c.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+c.packageName)))}){Text("إعداد الظهور فوق التطبيقات")}
- }}
+private fun needsSpecialPermissions(c:android.content.Context):Boolean {
+ val alarmMissing=Build.VERSION.SDK_INT>=31 && !(c.getSystemService(android.content.Context.ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms()
+ val overlayMissing=!Settings.canDrawOverlays(c)
+ return alarmMissing || overlayMissing
 }
 
 @Composable private fun ReminderPanel(items:List<Reminder>,now:Long,onDelete:(Reminder)->Unit,onEdit:(Reminder)->Unit){
