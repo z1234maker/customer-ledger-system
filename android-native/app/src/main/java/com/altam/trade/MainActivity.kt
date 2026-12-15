@@ -28,6 +28,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -47,8 +50,8 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  var code by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var now by remember{mutableLongStateOf(System.currentTimeMillis())}
  LaunchedEffect(Unit){while(true){now=System.currentTimeMillis();delay(1000)}}
  LaunchedEffect(Unit){if(repo.connected())try{val x=repo.load();accounts=x.first;favorites=x.second}catch(e:Exception){error=e.message?:"تعذر التحميل"}}
- val shown=accounts.filter{a->(when(tab){0->a.balance<0;1->a.balance>0;2->a.key in favorites;else->false})&&(query.isBlank()||listOf(a.name,a.currency,a.balance.toString(),a.number?:"").any{it.contains(query,true)})}
- MaterialTheme(colorScheme=lightColorScheme(primary=ink,secondary=gold,background=Color(0xFFF3F5F7))){
+ val shown=accounts.filter{a->(if(query.isNotBlank()) true else when(tab){0->a.balance<0;1->a.balance>0;2->a.key in favorites;else->false})&&(query.isBlank()||listOf(a.name,a.currency,a.balance.toString(),a.number?:"").any{it.contains(query,true)})}
+ CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { MaterialTheme(colorScheme=lightColorScheme(primary=ink,secondary=gold,background=Color(0xFFF3F5F7))){
  Scaffold(topBar={TopAppBar(title={Column{Text("التام للتجارة",fontWeight=FontWeight.Bold);Text("إدارة ومتابعة أرصدة العملاء",fontSize=12.sp,color=Color.Gray)}},actions={IconButton(onClick={scope.launch{busy=true;try{val x=repo.load();accounts=x.first;favorites=x.second;error=""}catch(e:Exception){error=e.message?:"تعذر التحديث"};busy=false}}){Icon(Icons.Default.Sync,"تحديث")}})},bottomBar={NavigationBar{listOf("المدين","الدائن","المفضلة","التنبيهات").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Icon(listOf(Icons.Default.TrendingDown,Icons.Default.TrendingUp,Icons.Default.Star,Icons.Default.Notifications)[i],null)},label={Text(s)})}}}){pad->
  Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=16.dp)){
   Spacer(Modifier.height(8.dp));OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("بحث باسم العميل أو العملة أو الرصيد")},leadingIcon={Icon(Icons.Default.Search,null)})
@@ -69,7 +72,7 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
      Text(money(a.balance)+" "+a.currency,fontSize=23.sp,fontWeight=FontWeight.Bold,color=ink)
      if(!a.number.isNullOrBlank())Text("رقم الحساب: "+a.number,color=Color.Gray,fontSize=12.sp)
      Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){OutlinedButton(onClick={favorites=if(a.key in favorites)favorites-a.key else favorites+a.key;scope.launch{try{repo.saveFavorites(accounts,favorites)}catch(e:Exception){error=e.message?:"تعذر حفظ المفضلة"}}},modifier=Modifier.weight(1f)){Icon(if(a.key in favorites)Icons.Default.Star else Icons.Default.StarBorder,null);Text(if(a.key in favorites)"إزالة المفضلة" else "حفظ في المفضلة")}
-      Button(onClick={pickReminder(c,a){r->reminders=reminders+r;writeReminders(c,reminders);ReminderReceiver.schedule(c,r)},modifier=Modifier.weight(1f)){Icon(Icons.Default.Alarm,null);Text("إنشاء تذكير")}}
+      Button(onClick={pickReminder(c,a){r->reminders=reminders+r;writeReminders(c,reminders);ReminderReceiver.schedule(c,r)}},modifier=Modifier.weight(1f)){Icon(Icons.Default.Alarm,null);Text("إنشاء تذكير")}}
      }
     }}
    }}
