@@ -99,6 +99,26 @@ Deno.serve(async (req: Request) => {
   }
   const date = typeof body.imported_on === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.imported_on)
     ? body.imported_on : new Date().toISOString().slice(0, 10);
+
+  const existingByKey = new Map<string, any>();
+  const incomingKeys = body.accounts.map((account: any) => account.account_key);
+  for (let i = 0; i < incomingKeys.length; i += 300) {
+    const chunk = incomingKeys.slice(i, i + 300);
+    const { data: existingRows, error: lookupError } = await db.from("ledger_shared_accounts")
+      .select("account_key,customer_name,balance,currency").in("account_key", chunk);
+    if (lookupError) return response({ error: "تعذر مقارنة الحسابات الحالية" }, 500);
+    for (const row of existingRows ?? []) existingByKey.set(row.account_key, row);
+  }
+  let addedCount = 0;
+  let changedCount = 0;
+  for (const account of body.accounts) {
+    const old = existingByKey.get(account.account_key);
+    if (!old) addedCount++;
+    else if (Number(old.balance) !== (account.balance == null ? NaN : Number(account.balance)) ||
+      old.balance == null !== (account.balance == null) ||
+      old.customer_name !== account.customer_name || old.currency !== (account.currency || "YER")) changedCount++;
+  }
+
   const { error } = await db.rpc("ledger_replace_snapshot", {
     p_accounts: body.accounts, p_preferences: body.preferences, p_imported_on: date
   });
@@ -114,5 +134,5 @@ Deno.serve(async (req: Request) => {
     missing_balances: missingBalances
   });
   if (auditError) return response({ error: "تمت مزامنة الحسابات لكن تعذر تسجيل سجل الاستيراد" }, 500);
-  return response({ success: true, count: body.accounts.length, imported_on: date, source_file: sourceFile, missing_balances: missingBalances });
+  return response({ success: true, count: body.accounts.length, added_count: addedCount, changed_count: changedCount, unchanged_count: body.accounts.length - addedCount - changedCount, imported_on: date, source_file: sourceFile, missing_balances: missingBalances });
 });
