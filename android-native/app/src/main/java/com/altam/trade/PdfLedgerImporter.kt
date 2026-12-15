@@ -26,14 +26,14 @@ object PdfLedgerImporter {
                 for (line in stripper.lines) {
                     val name = column(line, 35f, 230f)
                     val number = digits(column(line, 230f, 305f)).filter { it.isDigit() }
-                    val rawCurrency = column(line, 310f, 372f).replace(" ", "")
+                    val rawCurrency = column(line, 310f, 372f).replace(" ", "").replace("ﻻ", "لا")
                     if (name.isBlank() || number.length !in 4..12 || rawCurrency.isBlank()) continue
 
                     val currency = when {
                         rawCurrency.contains("يمني") && rawCurrency.contains("جديد") -> "YRN"
                         rawCurrency.contains("يمني") -> "YER"
                         rawCurrency.contains("سعودي") -> "SAR"
-                        rawCurrency.contains("دولار") || rawCurrency.contains("دوﻻر") || rawCurrency.contains("دوﻻر") -> "USD"
+                        rawCurrency.contains("دولار") -> "USD"
                         else -> continue
                     }
 
