@@ -1,0 +1,47 @@
+package com.altam.trade
+import android.content.Context
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+data class Account(val key:String,val name:String,val balance:Double,val currency:String,val number:String?)
+data class Reminder(val id:Int,val title:String,val detail:String,val at:Long)
+
+class LedgerRepository(context:Context) {
+ private val prefs=EncryptedSharedPreferences.create(context,"altam_secure",MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
+ private val endpoint="https://ydzmvcqpudymulwxftly.supabase.co/functions/v1/ledger-sync"
+ private val publicKey="sb_publishable_tzB3tjLFR1vvCafPLTiiPg_nNlavsfA"
+ fun connected()=!prefs.getString("session",null).isNullOrBlank()
+ private suspend fun request(method:String,body:JSONObject?=null,auth:Boolean=false)=withContext(Dispatchers.IO) {
+  val c=URL(endpoint).openConnection() as HttpURLConnection
+  try {
+   c.requestMethod=method;c.connectTimeout=15000;c.readTimeout=20000
+   c.setRequestProperty("apikey",publicKey);c.setRequestProperty("Content-Type","application/json")
+   if(!auth)c.setRequestProperty("x-ledger-session",prefs.getString("session","")?:"")
+   if(body!=null){c.doOutput=true;c.outputStream.use{it.write(body.toString().toByteArray())}}
+   val code=c.responseCode;val stream=if(code in 200..299)c.inputStream else c.errorStream
+   val result=JSONObject(stream.bufferedReader().use{it.readText()})
+   if(code !in 200..299) error(result.optString("error","تعذر الاتصال بقاعدة البيانات"))
+   result
+  } finally { c.disconnect() }
+ }
+ suspend fun authorize(code:String){val r=request("POST",JSONObject().put("action","authorize").put("access_code",code),true);prefs.edit().putString("session",r.getString("session_token")).apply()}
+ suspend fun load():Pair<List<Account>,Set<String>> {
+  val r=request("GET");val a=mutableListOf<Account>();val f=mutableSetOf<String>()
+  val rows=r.optJSONArray("accounts")?:JSONArray()
+  for(i in 0 until rows.length()){val x=rows.getJSONObject(i);a.add(Account(x.optString("account_key"),x.optString("customer_name"),x.optDouble("balance"),x.optString("currency","YER"),x.optString("account_number").ifBlank{null}))}
+  val ps=r.optJSONArray("preferences")?:JSONArray()
+  for(i in 0 until ps.length()){val x=ps.getJSONObject(i);if(x.optBoolean("is_favorite"))f.add(x.optString("account_key"))}
+  return a to f
+ }
+ suspend fun saveFavorites(accounts:List<Account>,favorites:Set<String>) {
+  val a=JSONArray();accounts.forEach{x->a.put(JSONObject().put("account_key",x.key).put("account_number",x.number?:JSONObject.NULL).put("customer_name",x.name).put("balance",x.balance).put("currency",x.currency))}
+  val p=JSONArray();favorites.forEach{x->p.put(JSONObject().put("account_key",x).put("is_favorite",true).put("is_blocked",false))}
+  request("POST",JSONObject().put("accounts",a).put("preferences",p).put("imported_on",java.time.LocalDate.now().toString()))
+ }
+}
