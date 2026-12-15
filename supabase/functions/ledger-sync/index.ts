@@ -73,7 +73,7 @@ Deno.serve(async (req: Request) => {
 
   if (req.method === "GET") {
     const [a, p] = await Promise.all([
-      db.from("ledger_shared_accounts").select("account_key,account_number,customer_name,balance,currency,imported_on").order("customer_name"),
+      db.from("ledger_shared_accounts").select("account_key,account_number,customer_name,balance,currency,imported_on,previous_balance,changed_since_previous,change_amount,changed_on").order("customer_name"),
       db.from("ledger_shared_preferences").select("account_key,is_favorite,is_blocked")
     ]);
     if (a.error || p.error) return response({ error: "تعذر تحميل البيانات" }, 500);
