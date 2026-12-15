@@ -1,0 +1,103 @@
+package com.altam.trade
+import android.Manifest
+import android.app.*
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.NumberFormat
+import java.util.Calendar
+import java.util.Locale
+
+private val ink=Color(0xFF172A40);private val gold=Color(0xFFC7A35A);private val red=Color(0xFFB54A4A);private val green=Color(0xFF16856B)
+class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{AltamApp()}}}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun AltamApp(){
+ val c= LocalContext.current;val repo= remember{LedgerRepository(c)};val scope= rememberCoroutineScope()
+ var accounts by remember{mutableStateOf(listOf<Account>())};var favorites by remember{mutableStateOf(setOf<String>())}
+ var reminders by remember{mutableStateOf(readReminders(c))};var query by remember{mutableStateOf("")};var tab by remember{mutableIntStateOf(0)}
+ var code by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var now by remember{mutableLongStateOf(System.currentTimeMillis())}
+ LaunchedEffect(Unit){while(true){now=System.currentTimeMillis();delay(1000)}}
+ LaunchedEffect(Unit){if(repo.connected())try{val x=repo.load();accounts=x.first;favorites=x.second}catch(e:Exception){error=e.message?:"تعذر التحميل"}}
+ val shown=accounts.filter{a->(when(tab){0->a.balance<0;1->a.balance>0;2->a.key in favorites;else->false})&&(query.isBlank()||listOf(a.name,a.currency,a.balance.toString(),a.number?:"").any{it.contains(query,true)})}
+ MaterialTheme(colorScheme=lightColorScheme(primary=ink,secondary=gold,background=Color(0xFFF3F5F7))){
+ Scaffold(topBar={TopAppBar(title={Column{Text("التام للتجارة",fontWeight=FontWeight.Bold);Text("إدارة ومتابعة أرصدة العملاء",fontSize=12.sp,color=Color.Gray)}},actions={IconButton(onClick={scope.launch{busy=true;try{val x=repo.load();accounts=x.first;favorites=x.second;error=""}catch(e:Exception){error=e.message?:"تعذر التحديث"};busy=false}}){Icon(Icons.Default.Sync,"تحديث")}})},bottomBar={NavigationBar{listOf("المدين","الدائن","المفضلة","التنبيهات").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Icon(listOf(Icons.Default.TrendingDown,Icons.Default.TrendingUp,Icons.Default.Star,Icons.Default.Notifications)[i],null)},label={Text(s)})}}}){pad->
+ Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=16.dp)){
+  Spacer(Modifier.height(8.dp));OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("بحث باسم العميل أو العملة أو الرصيد")},leadingIcon={Icon(Icons.Default.Search,null)})
+  if(error.isNotBlank())Text(error,color=red,modifier=Modifier.padding(6.dp))
+  if(!repo.connected()){
+   Card(Modifier.fillMaxWidth().padding(top=12.dp),colors=CardDefaults.cardColors(containerColor=Color.White)){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+    Text("ربط قاعدة البيانات الحالية",fontWeight=FontWeight.Bold,fontSize=18.sp);Text("أدخل رمز الوصول الحالي للدفتر. لا يُحفظ الرمز الأصلي؛ تحفظ جلسة الجهاز مشفرة.")
+    OutlinedTextField(code,{code=it},Modifier.fillMaxWidth(),label={Text("رمز الوصول")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true)
+    Button(onClick={scope.launch{busy=true;try{repo.authorize(code.trim());code="";val x=repo.load();accounts=x.first;favorites=x.second;error=""}catch(e:Exception){error=e.message?:"تعذر الربط"};busy=false}},enabled=!busy&&code.length>=32,modifier=Modifier.fillMaxWidth()){Text(if(busy)"جارٍ الربط…" else "ربط الدفتر")}
+   }}
+   PermissionPanel()
+  }else if(tab==3){ReminderPanel(reminders,now,onDelete={r->ReminderReceiver.cancel(c,r);reminders=reminders.filterNot{it.id==r.id};writeReminders(c,reminders)})}
+  else{
+   Row(Modifier.fillMaxWidth().padding(vertical=12.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(listOf("الحسابات المدينة","الحسابات الدائنة","الحسابات المفضلة")[tab],fontSize=18.sp,fontWeight=FontWeight.Bold);Text(shown.size.toString()+" حساب",color=Color.Gray)}
+   LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(bottom=20.dp)){items(shown,key={it.key}){a->
+    Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=Color.White),elevation=CardDefaults.cardElevation(2.dp)){Column(Modifier.padding(16.dp)){
+     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween,modifier=Modifier.fillMaxWidth()){Text(a.name,fontWeight=FontWeight.Bold,fontSize=17.sp,modifier=Modifier.weight(1f));Text(if(a.balance<0)"مدين" else "دائن",color=if(a.balance<0)red else green)}
+     Text(money(a.balance)+" "+a.currency,fontSize=23.sp,fontWeight=FontWeight.Bold,color=ink)
+     if(!a.number.isNullOrBlank())Text("رقم الحساب: "+a.number,color=Color.Gray,fontSize=12.sp)
+     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){OutlinedButton(onClick={favorites=if(a.key in favorites)favorites-a.key else favorites+a.key;scope.launch{try{repo.saveFavorites(accounts,favorites)}catch(e:Exception){error=e.message?:"تعذر حفظ المفضلة"}}},modifier=Modifier.weight(1f)){Icon(if(a.key in favorites)Icons.Default.Star else Icons.Default.StarBorder,null);Text(if(a.key in favorites)"إزالة المفضلة" else "حفظ في المفضلة")}
+      Button(onClick={pickReminder(c,a){r->reminders=reminders+r;writeReminders(c,reminders);ReminderReceiver.schedule(c,r)},modifier=Modifier.weight(1f)){Icon(Icons.Default.Alarm,null);Text("إنشاء تذكير")}}
+     }
+    }}
+   }}
+  }
+ }
+}}
+}
+
+@Composable private fun PermissionPanel(){
+ val c=LocalContext.current;val ask=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){}
+ Card(Modifier.fillMaxWidth().padding(top=12.dp),colors=CardDefaults.cardColors(containerColor=Color(0xFFFFFBF1))){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+  Text("إعداد صلاحيات التنبيهات",fontWeight=FontWeight.Bold)
+  Text("الإشعارات: لعرض تنبيه العميل عند حلول الموعد.")
+  Button(onClick={if(Build.VERSION.SDK_INT>=33)ask.launch(Manifest.permission.POST_NOTIFICATIONS)}){Text("تفعيل الإشعارات")}
+  Text("المنبهات الدقيقة: لتحديد وقت التنبيه بدقة حتى عند إغلاق الشاشة.")
+  OutlinedButton(onClick={if(Build.VERSION.SDK_INT>=31)c.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+c.packageName)))}){Text("إعداد المنبهات الدقيقة")}
+  Text("الظهور فوق التطبيقات اختياري، ولا يلزم لصوت المنبه أو إشعار النظام.")
+  OutlinedButton(onClick={c.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+c.packageName)))}){Text("إعداد الظهور فوق التطبيقات")}
+ }}
+}
+
+@Composable private fun ReminderPanel(items:List<Reminder>,now:Long,onDelete:(Reminder)->Unit){
+ Column{Text("التنبيهات المجدولة",fontSize=18.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=12.dp));if(items.isEmpty())Text("لا توجد تنبيهات مجدولة",color=Color.Gray)
+ LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)){items(items.sortedBy{it.at},key={it.id}){r->val s=((r.at-now).coerceAtLeast(0)/1000);Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=Color.White)){Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(r.title,fontWeight=FontWeight.Bold);Text(r.detail,fontSize=12.sp,color=Color.Gray);Text(if(r.at<=now)"حان موعد التنبيه" else remain(s),color=gold,fontWeight=FontWeight.Bold)};IconButton(onClick={onDelete(r)}){Icon(Icons.Default.Delete,"حذف",tint=red)}}}}}
+ }
+}
+private fun pickReminder(c:android.content.Context,a:Account,done:(Reminder)->Unit){val cal=Calendar.getInstance().apply{add(Calendar.HOUR,1)};DatePickerDialog(c,{_,y,m,d->cal.set(y,m,d);TimePickerDialog(c,{_,h,min->cal.set(Calendar.HOUR_OF_DAY,h);cal.set(Calendar.MINUTE,min);cal.set(Calendar.SECOND,0);done(Reminder((System.nanoTime() and 0x7fffffff).toInt(),"متابعة: "+a.name,money(a.balance)+" "+a.currency,cal.timeInMillis))},cal.get(Calendar.HOUR_OF_DAY),cal.get(Calendar.MINUTE),true).show()},cal.get(Calendar.YEAR),cal.get(Calendar.MONTH),cal.get(Calendar.DAY_OF_MONTH)).show()}
+private fun readReminders(c:android.content.Context):List<Reminder> = try{val a=JSONArray(c.getSharedPreferences("altam_reminders",0).getString("items","[]"));(0 until a.length()).map{val x=a.getJSONObject(it);Reminder(x.getInt("id"),x.getString("title"),x.getString("detail"),x.getLong("at"))}}catch(_:Exception){emptyList()}
+private fun writeReminders(c:android.content.Context,rs:List<Reminder>){val a=JSONArray();rs.forEach{a.put(JSONObject().put("id",it.id).put("title",it.title).put("detail",it.detail).put("at",it.at))};c.getSharedPreferences("altam_reminders",0).edit().putString("items",a.toString()).apply()}
+private fun money(v:Double)=NumberFormat.getNumberInstance(Locale("ar")).apply{minimumFractionDigits=2;maximumFractionDigits=2}.format(kotlin.math.abs(v))
+private fun remain(s:Long):String="المتبقي: "+(s/86400)+" يوم "+((s%86400)/3600)+" ساعة "+((s%3600)/60)+" دقيقة "+(s%60)+" ثانية"
