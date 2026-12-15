@@ -58,7 +58,7 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  }
  LaunchedEffect(Unit){while(true){now=System.currentTimeMillis();delay(1000)}}
  LaunchedEffect(Unit){if(repo.connected())try{val x=repo.load();accounts=x.first;favorites=x.second;if(repo.shouldNotifyForImport(x.third))showImportNotification(c,accounts.size,x.third)}catch(e:Exception){error=e.message?:"تعذر التحميل"}}
- val shown=accounts.filter{a->(if(query.isNotBlank()) true else when(tab){0->(a.balance?:0.0)<0;1->(a.balance?:0.0)>0;2->a.key in favorites;else->false})&&(query.isBlank()||listOf(a.name,a.currency,a.balance?.toString()?: "",a.number?:"").any{it.contains(query,true)})}
+ val shown=accounts.filter{a->(if(query.isNotBlank()) true else when(tab){0->(a.balance?:0.0)<0;1->(a.balance?:0.0)>0;2->a.key in favorites;else->false})&&(query.isBlank()||listOf(a.name,a.currency,a.balance?.toString()?: "",a.number?:"").any{it.contains(query,true)})}.sortedWith(compareByDescending<Account>{it.changed}.thenBy{it.name})
  CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { MaterialTheme(colorScheme=lightColorScheme(primary=ink,secondary=gold,background=Color(0xFFF3F5F7))){
  Scaffold(topBar={TopAppBar(title={Column{Text("التام للتجارة",fontWeight=FontWeight.Bold);Text("إدارة ومتابعة أرصدة العملاء",fontSize=12.sp,color=Color.Gray)}},actions={IconButton(onClick={scope.launch{busy=true;try{val x=repo.load();accounts=x.first;favorites=x.second;if(repo.shouldNotifyForImport(x.third))showImportNotification(c,accounts.size,x.third);error=""}catch(e:Exception){error=e.message?:"تعذر التحديث"};busy=false}}){Icon(Icons.Default.Sync,"تحديث")}})},bottomBar={NavigationBar{listOf("المدين","الدائن","المفضلة","التنبيهات").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Icon(listOf(Icons.Default.TrendingDown,Icons.Default.TrendingUp,Icons.Default.Star,Icons.Default.Notifications)[i],null)},label={Text(s)})}}}){pad->
  Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=16.dp)){
@@ -91,6 +91,11 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
     Card(Modifier.fillMaxWidth(),shape=RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=Color.White),elevation=CardDefaults.cardElevation(2.dp)){Column(Modifier.padding(16.dp)){
      Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween,modifier=Modifier.fillMaxWidth()){Text(a.name,fontWeight=FontWeight.Bold,fontSize=17.sp,modifier=Modifier.weight(1f));Text(if(a.balance==null)"غير محدد" else if(a.balance<0)"مدين" else if(a.balance>0)"دائن" else "متوازن",color=if((a.balance?:0.0)<0)red else green)}
      Text(money(a.balance)+" "+a.currency,fontSize=23.sp,fontWeight=FontWeight.Bold,color=ink)
+     if(a.changed) {
+      Text("متغير بعد التحديث",color=gold,fontWeight=FontWeight.Bold,fontSize=12.sp,modifier=Modifier.padding(top=4.dp))
+      if(a.previousBalance!=null) Text("الرصيد السابق: "+money(a.previousBalance)+" "+a.currency+"  •  "+(if((a.changeAmount?:0.0)>0)"زيادة " else if((a.changeAmount?:0.0)<0)"انخفاض " else "تعديل ")+money(a.changeAmount),color=Color.Gray,fontSize=12.sp)
+      else Text("حساب جديد في هذا التحديث",color=Color.Gray,fontSize=12.sp)
+     }
      if(!a.number.isNullOrBlank())Text("رقم الحساب: "+a.number,color=Color.Gray,fontSize=12.sp)
      Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){OutlinedButton(onClick={favorites=if(a.key in favorites)favorites-a.key else favorites+a.key;scope.launch{try{repo.setFavorite(a.key,a.key in favorites)}catch(e:Exception){error=e.message?:"تعذر حفظ المفضلة"}}},modifier=Modifier.weight(1f)){Icon(if(a.key in favorites)Icons.Default.Star else Icons.Default.StarBorder,null);Text(if(a.key in favorites)"إزالة المفضلة" else "حفظ في المفضلة")}
       Button(onClick={pickReminder(c,a){r->reminders=reminders+r;writeReminders(c,reminders);ReminderReceiver.schedule(c,r)}},modifier=Modifier.weight(1f)){Icon(Icons.Default.Alarm,null);Text("إنشاء تذكير")}}
