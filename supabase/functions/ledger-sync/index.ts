@@ -83,11 +83,16 @@ Deno.serve(async (req: Request) => {
   if (!Array.isArray(body.accounts) || !Array.isArray(body.preferences) || body.accounts.length > 10000 || body.preferences.length > 20000) {
     return response({ error: "حجم البيانات أو بنيتها غير صالح" }, 400);
   }
-  for (const a of body.accounts) {
-    if (!a || typeof a.customer_name !== "string" || !a.customer_name.trim() ||
-        !Number.isFinite(Number(a.balance)) || !/^[A-Z]{3}$/.test(a.currency || "YER")) {
+  const seenKeys = new Set<string>();
+  for (const account of body.accounts) {
+    if (!account || typeof account.customer_name !== "string" || !account.customer_name.trim() ||
+        (account.balance !== null && account.balance !== undefined && !Number.isFinite(Number(account.balance))) ||
+        !/^[A-Z]{3}$/.test(account.currency || "YER") ||
+        typeof account.account_key !== "string" || !account.account_key.trim() || account.account_key.length > 300) {
       return response({ error: "يوجد سجل حساب غير صالح" }, 400);
     }
+    if (seenKeys.has(account.account_key)) return response({ error: "يوجد حساب مكرر في الملف: " + account.account_key }, 400);
+    seenKeys.add(account.account_key);
   }
   for (const p of body.preferences) {
     if (!p || typeof p.account_key !== "string" || p.account_key.length > 300) return response({ error: "يوجد تفضيل غير صالح" }, 400);
@@ -98,5 +103,16 @@ Deno.serve(async (req: Request) => {
     p_accounts: body.accounts, p_preferences: body.preferences, p_imported_on: date
   });
   if (error) return response({ error: "تعذرت مزامنة البيانات" }, 500);
-  return response({ success: true, count: body.accounts.length });
+
+  const sourceFile = typeof body.source_file === "string" && body.source_file.trim()
+    ? body.source_file.trim().slice(0, 255) : "مزامنة من التطبيق";
+  const missingBalances = body.accounts.filter((account: any) => account.balance === null || account.balance === undefined).length;
+  const { error: auditError } = await db.from("ledger_import_batches").insert({
+    source_file: sourceFile,
+    imported_on: date,
+    total_accounts: body.accounts.length,
+    missing_balances: missingBalances
+  });
+  if (auditError) return response({ error: "تمت مزامنة الحسابات لكن تعذر تسجيل سجل الاستيراد" }, 500);
+  return response({ success: true, count: body.accounts.length, imported_on: date, source_file: sourceFile, missing_balances: missingBalances });
 });
