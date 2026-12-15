@@ -24,4 +24,5 @@ jobs:
           grep -q "ledger-sync" config.js
       - name: Ensure private credentials are not committed
         run: |
-          ! grep -R -nE "service_role|sb_secret_" --exclude-dir=.git .
+          # Ignore SQL role grants and environment-variable names; detect actual secret material.
+          ! grep -R -nE "sb_secret_[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]{30,}\\.[A-Za-z0-9_-]{20,}\\.[A-Za-z0-9_-]{20,}" --exclude-dir=.git .
