@@ -36,6 +36,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.NumberFormat
@@ -50,7 +52,7 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  val c= LocalContext.current;val repo= remember{LedgerRepository(c)};val scope= rememberCoroutineScope()
  var accounts by remember{mutableStateOf(listOf<Account>())};var favorites by remember{mutableStateOf(setOf<String>())}
  var reminders by remember{mutableStateOf(readReminders(c))};var query by remember{mutableStateOf("")};var tab by remember{mutableIntStateOf(0)}
- var code by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var now by remember{mutableLongStateOf(System.currentTimeMillis())}
+ var code by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var info by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var now by remember{mutableLongStateOf(System.currentTimeMillis())}
  var showPermissionDialog by remember{mutableStateOf(false)}
  var showSettings by remember{mutableStateOf(false)}
  var menuExpanded by remember{mutableStateOf(false)}
@@ -62,6 +64,23 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
    alertSoundUri=picked?.toString() ?: ""
    c.getSharedPreferences("altam_settings",0).edit().putString("alert_sound_uri",alertSoundUri).apply()
    ReminderReceiver.recreateChannel(c)
+  }
+ }
+ val pdfPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+  if(uri!=null){
+   if(!repo.connected()){error="اربط الدفتر برمز الوصول أولاً قبل استيراد الكشف";info=""}
+   else scope.launch{
+    busy=true;error="";info="جارٍ قراءة الكشف ومزامنة الحسابات…"
+    try{
+     val snapshot=withContext(Dispatchers.IO){PdfLedgerImporter.parse(c,uri)}
+     val result=repo.importSnapshot(snapshot,"كشف PDF")
+     val loaded=repo.load();accounts=loaded.first;favorites=loaded.second
+     info="اكتملت المزامنة: تمت معالجة "+snapshot.accounts.size+" حساباً بتاريخ "+snapshot.importedOn+". تم تحديث الأرصدة المتغيرة وإضافة الحسابات الجديدة مع الاحتفاظ بالحسابات الأخرى."
+     error=""
+     if(repo.shouldNotifyForImport(loaded.third))showImportNotification(c,accounts.size,loaded.third)
+    }catch(e:Exception){info="";error=e.message?: "تعذرت قراءة أو مزامنة ملف PDF"}
+    busy=false
+   }
   }
  }
  LaunchedEffect(Unit){
@@ -77,7 +96,8 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
   navigationIcon={if(showSettings)IconButton(onClick={showSettings=false}){Icon(Icons.Default.ArrowBack,"رجوع")}},
   title={Column{Text(if(showSettings)"إعدادات التنبيه" else "التام للتجارة",fontWeight=FontWeight.Bold);Text(if(showSettings)"اختيار صوت التذكيرات" else "إدارة ومتابعة أرصدة العملاء",fontSize=12.sp,color=Color.Gray)}},
   actions={
-   if(!showSettings) IconButton(onClick={scope.launch{busy=true;try{val x=repo.load();accounts=x.first;favorites=x.second;if(repo.shouldNotifyForImport(x.third))showImportNotification(c,accounts.size,x.third);error=""}catch(e:Exception){error=e.message?:"تعذر التحديث"};busy=false}}){Icon(Icons.Default.Sync,"تحديث")}
+   if(!showSettings) IconButton(enabled=repo.connected()&&!busy,onClick={pdfPicker.launch(arrayOf("application/pdf"))}){Icon(Icons.Default.UploadFile,"استيراد كشف PDF")}
+   if(!showSettings) IconButton(enabled=repo.connected()&&!busy,onClick={scope.launch{busy=true;try{val x=repo.load();accounts=x.first;favorites=x.second;if(repo.shouldNotifyForImport(x.third))showImportNotification(c,accounts.size,x.third);error="";info=""}catch(e:Exception){error=e.message?:"تعذر التحديث"};busy=false}}){Icon(Icons.Default.Sync,"تحديث")}
    Box { IconButton(onClick={menuExpanded=true}){Icon(Icons.Default.MoreVert,"المزيد")}
     DropdownMenu(expanded=menuExpanded,onDismissRequest={menuExpanded=false}){
      DropdownMenuItem(text={Text("إعدادات أصوات التنبيه")},leadingIcon={Icon(Icons.Default.Notifications,null)},onClick={menuExpanded=false;showSettings=true})
@@ -126,6 +146,7 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
   )
   Spacer(Modifier.height(8.dp));OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("بحث باسم العميل أو العملة أو الرصيد")},leadingIcon={Icon(Icons.Default.Search,null)})
   if(error.isNotBlank())Text(error,color=red,modifier=Modifier.padding(6.dp))
+  if(info.isNotBlank())Text(info,color=green,modifier=Modifier.padding(6.dp))
   if(!repo.connected()){
    Card(Modifier.fillMaxWidth().padding(top=12.dp),colors=CardDefaults.cardColors(containerColor=Color.White)){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
     Text("ربط قاعدة البيانات الحالية",fontWeight=FontWeight.Bold,fontSize=18.sp);Text("أدخل رمز الوصول الحالي للدفتر. لا يُحفظ الرمز الأصلي؛ تحفظ جلسة الجهاز مشفرة.")
