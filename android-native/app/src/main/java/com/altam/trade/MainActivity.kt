@@ -17,7 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
+import androidx.compose.material3.*\nimport androidx.core.app.NotificationCompat
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,13 +49,13 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  var reminders by remember{mutableStateOf(readReminders(c))};var query by remember{mutableStateOf("")};var tab by remember{mutableIntStateOf(0)}
  var code by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var now by remember{mutableLongStateOf(System.currentTimeMillis())}
  LaunchedEffect(Unit){while(true){now=System.currentTimeMillis();delay(1000)}}
- LaunchedEffect(Unit){if(repo.connected())try{val x=repo.load();accounts=x.first;favorites=x.second}catch(e:Exception){error=e.message?:"تعذر التحميل"}}
+ LaunchedEffect(Unit){if(repo.connected())try{val x=repo.load();accounts=x.first;favorites=x.second;if(repo.shouldNotifyForImport(x.third))showImportNotification(c,accounts.size,x.third)}catch(e:Exception){error=e.message?:"تعذر التحميل"}}
  val shown=accounts.filter{a->(if(query.isNotBlank()) true else when(tab){0->(a.balance?:0.0)<0;1->(a.balance?:0.0)>0;2->a.key in favorites;else->false})&&(query.isBlank()||listOf(a.name,a.currency,a.balance?.toString()?: "",a.number?:"").any{it.contains(query,true)})}
  CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { MaterialTheme(colorScheme=lightColorScheme(primary=ink,secondary=gold,background=Color(0xFFF3F5F7))){
- Scaffold(topBar={TopAppBar(title={Column{Text("التام للتجارة",fontWeight=FontWeight.Bold);Text("إدارة ومتابعة أرصدة العملاء",fontSize=12.sp,color=Color.Gray)}},actions={IconButton(onClick={scope.launch{busy=true;try{val x=repo.load();accounts=x.first;favorites=x.second;error=""}catch(e:Exception){error=e.message?:"تعذر التحديث"};busy=false}}){Icon(Icons.Default.Sync,"تحديث")}})},bottomBar={NavigationBar{listOf("المدين","الدائن","المفضلة","التنبيهات").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Icon(listOf(Icons.Default.TrendingDown,Icons.Default.TrendingUp,Icons.Default.Star,Icons.Default.Notifications)[i],null)},label={Text(s)})}}}){pad->
+ Scaffold(topBar={TopAppBar(title={Column{Text("التام للتجارة",fontWeight=FontWeight.Bold);Text("إدارة ومتابعة أرصدة العملاء",fontSize=12.sp,color=Color.Gray)}},actions={IconButton(onClick={scope.launch{busy=true;try{val x=repo.load();accounts=x.first;favorites=x.second;if(repo.shouldNotifyForImport(x.third))showImportNotification(c,accounts.size,x.third);error=""}catch(e:Exception){error=e.message?:"تعذر التحديث"};busy=false}}){Icon(Icons.Default.Sync,"تحديث")}})},bottomBar={NavigationBar{listOf("المدين","الدائن","المفضلة","التنبيهات").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Icon(listOf(Icons.Default.TrendingDown,Icons.Default.TrendingUp,Icons.Default.Star,Icons.Default.Notifications)[i],null)},label={Text(s)})}}}){pad->
  Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=16.dp)){
   Spacer(Modifier.height(8.dp));OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("بحث باسم العميل أو العملة أو الرصيد")},leadingIcon={Icon(Icons.Default.Search,null)})
-  if(error.isNotBlank())Text(error,color=red,modifier=Modifier.padding(6.dp))
+  if(error.isNotBlank())Text(error,color=red,modifier=Modifier.padding(6.dp))\n  PermissionPanel()
   if(!repo.connected()){
    Card(Modifier.fillMaxWidth().padding(top=12.dp),colors=CardDefaults.cardColors(containerColor=Color.White)){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
     Text("ربط قاعدة البيانات الحالية",fontWeight=FontWeight.Bold,fontSize=18.sp);Text("أدخل رمز الوصول الحالي للدفتر. لا يُحفظ الرمز الأصلي؛ تحفظ جلسة الجهاز مشفرة.")
@@ -104,3 +104,10 @@ private fun readReminders(c:android.content.Context):List<Reminder> = try{val a=
 private fun writeReminders(c:android.content.Context,rs:List<Reminder>){val a=JSONArray();rs.forEach{a.put(JSONObject().put("id",it.id).put("title",it.title).put("detail",it.detail).put("at",it.at))};c.getSharedPreferences("altam_reminders",0).edit().putString("items",a.toString()).apply()}
 private fun money(v:Double?):String = if(v==null) "غير متوفر" else NumberFormat.getNumberInstance(Locale("ar")).apply{minimumFractionDigits=2;maximumFractionDigits=2}.format(kotlin.math.abs(v))
 private fun remain(s:Long):String="المتبقي: "+(s/86400)+" يوم "+((s%86400)/3600)+" ساعة "+((s%3600)/60)+" دقيقة "+(s%60)+" ثانية"
+
+private fun showImportNotification(c:android.content.Context,count:Int,date:String?){
+ val manager=c.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+ if(Build.VERSION.SDK_INT>=26)manager.createNotificationChannel(android.app.NotificationChannel("ledger_updates","تحديثات الأرصدة",android.app.NotificationManager.IMPORTANCE_DEFAULT))
+ val n=NotificationCompat.Builder(c,"ledger_updates").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("تم تحديث أرصدة العملاء").setContentText("تم تحديث "+count+" حساب بتاريخ "+(date?:"")).setAutoCancel(true).build()
+ try{manager.notify(81001,n)}catch(_:SecurityException){}
+}
