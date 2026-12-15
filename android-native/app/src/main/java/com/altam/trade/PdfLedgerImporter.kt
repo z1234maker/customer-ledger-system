@@ -82,7 +82,7 @@ object PdfLedgerImporter {
 
     private fun column(line: List<TextPosition>, minX: Float, maxX: Float): String {
         val chars = line.filter {
-            val x = it.xDirAdj
+            val x = it.x
             x >= minX && x < maxX && it.unicode.isNotEmpty()
         }.sortedByDescending { it.xDirAdj }
         if (chars.isEmpty()) return ""
@@ -91,7 +91,7 @@ object PdfLedgerImporter {
         for (char in chars) {
             val prev = previous
             if (prev != null) {
-                val gap = prev.xDirAdj - (char.xDirAdj + char.widthDirAdj)
+                val gap = prev.x - (char.x + char.width)
                 if (gap > 2.4f && out.isNotEmpty() && out.last() != ' ') out.append(' ')
             }
             out.append(char.unicode)
