@@ -9,7 +9,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-data class Account(val key:String,val name:String,val balance:Double?,val currency:String,val number:String?)
+data class Account(val key:String,val name:String,val balance:Double?,val currency:String,val number:String?,val changed:Boolean=false,val previousBalance:Double?=null,val changeAmount:Double?=null)
 data class Reminder(val id:Int,val title:String,val detail:String,val at:Long)
 
 class LedgerRepository(context:Context) {
@@ -35,7 +35,7 @@ class LedgerRepository(context:Context) {
  suspend fun load():Triple<List<Account>,Set<String>,String?> {
   val r=request("GET");val a=mutableListOf<Account>();val f=mutableSetOf<String>()
   val rows=r.optJSONArray("accounts")?:JSONArray()
-  for(i in 0 until rows.length()){val x=rows.getJSONObject(i);a.add(Account(x.optString("account_key"),x.optString("customer_name"),if(x.isNull("balance")) null else x.optDouble("balance"),x.optString("currency","YER"),x.optString("account_number").ifBlank{null}))}
+  for(i in 0 until rows.length()){val x=rows.getJSONObject(i);a.add(Account(x.optString("account_key"),x.optString("customer_name"),if(x.isNull("balance")) null else x.optDouble("balance"),x.optString("currency","YER"),x.optString("account_number").ifBlank{null},x.optBoolean("changed_since_previous"),if(x.isNull("previous_balance")) null else x.optDouble("previous_balance"),if(x.isNull("change_amount")) null else x.optDouble("change_amount"))))}
   val ps=r.optJSONArray("preferences")?:JSONArray()
   for(i in 0 until ps.length()){val x=ps.getJSONObject(i);if(x.optBoolean("is_favorite"))f.add(x.optString("account_key"))}
   val importedOn=if(rows.length()>0) rows.getJSONObject(0).optString("imported_on").ifBlank{null} else null
