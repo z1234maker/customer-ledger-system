@@ -17,7 +17,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*\nimport androidx.core.app.NotificationCompat
+import androidx.compose.material3.*
+import androidx.core.app.NotificationCompat
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,14 +56,14 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  Scaffold(topBar={TopAppBar(title={Column{Text("التام للتجارة",fontWeight=FontWeight.Bold);Text("إدارة ومتابعة أرصدة العملاء",fontSize=12.sp,color=Color.Gray)}},actions={IconButton(onClick={scope.launch{busy=true;try{val x=repo.load();accounts=x.first;favorites=x.second;if(repo.shouldNotifyForImport(x.third))showImportNotification(c,accounts.size,x.third);error=""}catch(e:Exception){error=e.message?:"تعذر التحديث"};busy=false}}){Icon(Icons.Default.Sync,"تحديث")}})},bottomBar={NavigationBar{listOf("المدين","الدائن","المفضلة","التنبيهات").forEachIndexed{i,s->NavigationBarItem(selected=tab==i,onClick={tab=i},icon={Icon(listOf(Icons.Default.TrendingDown,Icons.Default.TrendingUp,Icons.Default.Star,Icons.Default.Notifications)[i],null)},label={Text(s)})}}}){pad->
  Column(Modifier.fillMaxSize().padding(pad).padding(horizontal=16.dp)){
   Spacer(Modifier.height(8.dp));OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("بحث باسم العميل أو العملة أو الرصيد")},leadingIcon={Icon(Icons.Default.Search,null)})
-  if(error.isNotBlank())Text(error,color=red,modifier=Modifier.padding(6.dp))\n  PermissionPanel()
+  if(error.isNotBlank())Text(error,color=red,modifier=Modifier.padding(6.dp))
+  PermissionPanel()
   if(!repo.connected()){
    Card(Modifier.fillMaxWidth().padding(top=12.dp),colors=CardDefaults.cardColors(containerColor=Color.White)){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
     Text("ربط قاعدة البيانات الحالية",fontWeight=FontWeight.Bold,fontSize=18.sp);Text("أدخل رمز الوصول الحالي للدفتر. لا يُحفظ الرمز الأصلي؛ تحفظ جلسة الجهاز مشفرة.")
     OutlinedTextField(code,{code=it},Modifier.fillMaxWidth(),label={Text("رمز الوصول")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true)
-    Button(onClick={scope.launch{busy=true;try{repo.authorize(code.trim());code="";val x=repo.load();accounts=x.first;favorites=x.second;error=""}catch(e:Exception){error=e.message?:"تعذر الربط"};busy=false}},enabled=!busy&&code.length>=32,modifier=Modifier.fillMaxWidth()){Text(if(busy)"جارٍ الربط…" else "ربط الدفتر")}
+    Button(onClick={scope.launch{busy=true;try{repo.authorize(code.trim());code="";val x=repo.load();accounts=x.first;favorites=x.second;repo.shouldNotifyForImport(x.third);error=""}catch(e:Exception){error=e.message?:"تعذر الربط"};busy=false}},enabled=!busy&&code.length>=32,modifier=Modifier.fillMaxWidth()){Text(if(busy)"جارٍ الربط…" else "ربط الدفتر")}
    }}
-   PermissionPanel()
   }else if(tab==3){ReminderPanel(reminders,now,onDelete={r->ReminderReceiver.cancel(c,r);reminders=reminders.filterNot{it.id==r.id};writeReminders(c,reminders)})}
   else{
    Row(Modifier.fillMaxWidth().padding(vertical=12.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(listOf("الحسابات المدينة","الحسابات الدائنة","الحسابات المفضلة")[tab],fontSize=18.sp,fontWeight=FontWeight.Bold);Text(shown.size.toString()+" حساب",color=Color.Gray)}
