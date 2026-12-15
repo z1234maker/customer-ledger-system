@@ -41,7 +41,7 @@ class LedgerRepository(context:Context) {
   val importedOn=if(rows.length()>0) rows.getJSONObject(0).optString("imported_on").ifBlank{null} else null
   return Triple(a,f,importedOn)
  }
- suspend fun saveFavorites(accounts:List<Account>,favorites:Set<String>) {
+ suspend fun setFavorite(key:String,isFavorite:Boolean) { request("POST",JSONObject().put("action","favorite").put("account_key",key).put("is_favorite",isFavorite)) }\n suspend fun saveFavorites(accounts:List<Account>,favorites:Set<String>) {
   val a=JSONArray();accounts.forEach{x->a.put(JSONObject().put("account_key",x.key).put("account_number",x.number?:JSONObject.NULL).put("customer_name",x.name).put("balance",x.balance?:JSONObject.NULL).put("currency",x.currency))}
   val p=JSONArray();accounts.forEach{x->p.put(JSONObject().put("account_key",x.key).put("is_favorite",x.key in favorites).put("is_blocked",false))}
   request("POST",JSONObject().put("accounts",a).put("preferences",p).put("imported_on",java.time.LocalDate.now().toString()))
