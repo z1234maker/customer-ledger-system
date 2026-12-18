@@ -41,7 +41,9 @@ import java.text.NumberFormat
 import java.util.Calendar
 import java.util.Locale
 
-data class AppOpenNotification(val id:String,val title:String,val body:String)\n\nprivate val ink=Color(0xFF172A40);private val gold=Color(0xFFC7A35A);private val red=Color(0xFFB54A4A);private val green=Color(0xFF16856B)
+data class AppOpenNotification(val id:String,val title:String,val body:String)
+
+private val ink=Color(0xFF172A40);private val gold=Color(0xFFC7A35A);private val red=Color(0xFFB54A4A);private val green=Color(0xFF16856B)
 class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{AltamApp()}}}
 
 @OptIn(ExperimentalMaterial3Api::class)
