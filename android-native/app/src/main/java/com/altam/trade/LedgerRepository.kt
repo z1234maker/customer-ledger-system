@@ -8,6 +8,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
+import java.time.Instant
 
 data class Account(val key:String,val name:String,val balance:Double?,val currency:String,val number:String?,val changed:Boolean=false,val previousBalance:Double?=null,val changeAmount:Double?=null)
 data class Reminder(val id:Int,val title:String,val detail:String,val at:Long)
@@ -31,6 +33,29 @@ class LedgerRepository(context:Context) {
    result
   } finally { c.disconnect() }
  }
+ suspend fun refreshNotificationSettings():JSONObject? = withContext(Dispatchers.IO) {
+  val url=URL("https://ydzmvcqpudymulwxftly.supabase.co/rest/v1/app_notification_settings?id=eq.1&select=daily_enabled,daily_hours,daily_messages")
+  val c=url.openConnection() as HttpURLConnection
+  try {
+   c.requestMethod="GET";c.connectTimeout=12000;c.readTimeout=15000
+   c.setRequestProperty("apikey",publicKey);c.setRequestProperty("Accept","application/json")
+   val code=c.responseCode
+   if(code !in 200..299) return@withContext null
+   val rows=JSONArray(c.inputStream.bufferedReader().use{it.readText()})
+   if(rows.length()==0) null else rows.getJSONObject(0)
+  } finally { c.disconnect() }
+ }
+ suspend fun loadOpenNotifications():JSONArray = withContext(Dispatchers.IO) {
+  val url=URL("https://ydzmvcqpudymulwxftly.supabase.co/rest/v1/app_notifications?select=id,title,body,display_once&order=priority.desc,created_at.desc")
+  val c=url.openConnection() as HttpURLConnection
+  try {
+   c.requestMethod="GET";c.connectTimeout=12000;c.readTimeout=15000
+   c.setRequestProperty("apikey",publicKey);c.setRequestProperty("Accept","application/json")
+   val code=c.responseCode
+   if(code !in 200..299) JSONArray() else JSONArray(c.inputStream.bufferedReader().use{it.readText()})
+  } finally { c.disconnect() }
+ }
+
  suspend fun authorize(code:String){val r=request("POST",JSONObject().put("action","authorize").put("access_code",code),true);prefs.edit().putString("session",r.getString("session_token")).apply()}
  suspend fun load():Triple<List<Account>,Set<String>,String?> {
   val r=request("GET");val a=mutableListOf<Account>();val f=mutableSetOf<String>()
