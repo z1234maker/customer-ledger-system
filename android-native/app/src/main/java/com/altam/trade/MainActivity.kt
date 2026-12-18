@@ -54,6 +54,7 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  var code by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var now by remember{mutableLongStateOf(System.currentTimeMillis())}
  var showPermissionDialog by remember{mutableStateOf(false)}
  var showSettings by remember{mutableStateOf(false)}
+ var openNotifications by remember{mutableStateOf(listOf<AppOpenNotification>())}
  var menuExpanded by remember{mutableStateOf(false)}
  var alertSoundUri by remember{mutableStateOf(readAlertSound(c))}
  val notificationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){showPermissionDialog=needsSpecialPermissions(c)}
@@ -69,6 +70,32 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
   if(Build.VERSION.SDK_INT>=33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
   }else showPermissionDialog=needsSpecialPermissions(c)
+ }
+ LaunchedEffect(Unit){
+  try {
+   val settings=repo.refreshNotificationSettings()
+   if(settings!=null){
+    val hours=settings.optJSONArray("daily_hours")?:JSONArray()
+    val messages=settings.optJSONArray("daily_messages")?:JSONArray()
+    c.getSharedPreferences("altam_settings",0).edit()
+     .putBoolean("daily_nudges_enabled",settings.optBoolean("daily_enabled",true))
+     .putString("daily_nudge_hours",(0 until hours.length()).map{hours.optInt(it)}.joinToString(","))
+     .putString("daily_nudge_messages",messages.toString())
+     .apply()
+    AutoNudgeReceiver.schedule(c)
+   }
+   val rows=repo.loadOpenNotifications()
+   val prefs=c.getSharedPreferences("altam_settings",0)
+   val seen=prefs.getStringSet("seen_open_notifications",emptySet())?.toMutableSet()?:mutableSetOf()
+   val pending=mutableListOf<AppOpenNotification>()
+   for(i in 0 until rows.length()){
+    val row=rows.getJSONObject(i);val id=row.optString("id");val once=row.optBoolean("display_once",true)
+    if(!once || id !in seen) pending.add(AppOpenNotification(id,row.optString("title"),row.optString("body")))
+    if(once && id.isNotBlank()) seen.add(id)
+   }
+   prefs.edit().putStringSet("seen_open_notifications",seen).apply()
+   openNotifications=pending
+  } catch(_:Exception) {}
  }
  LaunchedEffect(Unit){AutoNudgeReceiver.schedule(c);while(true){now=System.currentTimeMillis();delay(1000)}}
  LaunchedEffect(Unit){if(repo.connected())try{val x=repo.load();accounts=x.first;favorites=x.second;}catch(e:Exception){error=e.message?:"تعذر التحميل"}}
@@ -111,6 +138,15 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
     }
    )
   }else{
+  if(openNotifications.isNotEmpty()){
+   val notice=openNotifications.first()
+   AlertDialog(
+    onDismissRequest={openNotifications=openNotifications.drop(1)},
+    title={Text(notice.title.ifBlank{"التام للتجارة"},fontWeight=FontWeight.Bold)},
+    text={Text(notice.body)},
+    confirmButton={TextButton(onClick={openNotifications=openNotifications.drop(1)}){Text("حسناً")}}
+   )
+  }
   if(showPermissionDialog) AlertDialog(
    onDismissRequest={showPermissionDialog=false},
    title={Text("إكمال إعداد التنبيهات",fontWeight=FontWeight.Bold)},
