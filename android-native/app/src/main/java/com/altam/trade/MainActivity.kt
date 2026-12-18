@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -21,7 +20,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.core.app.NotificationCompat
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,8 +35,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.NumberFormat
@@ -53,7 +49,7 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
  val c= LocalContext.current;val repo= remember{LedgerRepository(c)};val scope= rememberCoroutineScope()
  var accounts by remember{mutableStateOf(listOf<Account>())};var favorites by remember{mutableStateOf(setOf<String>())}
  var reminders by remember{mutableStateOf(readReminders(c))};var query by remember{mutableStateOf("")};var tab by remember{mutableIntStateOf(0)}
- var code by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var info by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var now by remember{mutableLongStateOf(System.currentTimeMillis())}
+ var code by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var now by remember{mutableLongStateOf(System.currentTimeMillis())}
  var showPermissionDialog by remember{mutableStateOf(false)}
  var showSettings by remember{mutableStateOf(false)}
  var menuExpanded by remember{mutableStateOf(false)}
@@ -67,38 +63,20 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
    ReminderReceiver.recreateChannel(c)
   }
  }
- val pdfPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
-  if(uri!=null){
-   if(!repo.connected()){error="اربط الدفتر برمز الوصول أولاً قبل استيراد الكشف";info=""}
-   else scope.launch{
-    busy=true;error="";info="جارٍ قراءة الكشف ومزامنة الحسابات…"
-    try{
-     val snapshot=withContext(Dispatchers.IO){PdfLedgerImporter.parse(c,uri)}
-     val result=repo.importSnapshot(snapshot,sourceDisplayName(c,uri))
-     val loaded=repo.load();accounts=loaded.first;favorites=loaded.second
-     info="اكتملت المزامنة: "+result.optInt("added_count")+" حساب جديد، "+result.optInt("changed_count")+" رصيد متغير، "+result.optInt("unchanged_count")+" دون تغيير. الإجمالي "+snapshot.accounts.size+" حساب بتاريخ "+snapshot.importedOn+". الحسابات الأخرى والمفضلة محفوظة."
-     error=""
-     if(repo.shouldNotifyForImport(loaded.third))showImportNotification(c,accounts.size,loaded.third)
-    }catch(e:Exception){info="";error=e.message?: "تعذرت قراءة أو مزامنة ملف PDF"}
-    busy=false
-   }
-  }
- }
  LaunchedEffect(Unit){
   if(Build.VERSION.SDK_INT>=33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
   }else showPermissionDialog=needsSpecialPermissions(c)
  }
- LaunchedEffect(Unit){while(true){now=System.currentTimeMillis();delay(1000)}}
- LaunchedEffect(Unit){if(repo.connected())try{val x=repo.load();accounts=x.first;favorites=x.second;if(repo.shouldNotifyForImport(x.third))showImportNotification(c,accounts.size,x.third)}catch(e:Exception){error=e.message?:"تعذر التحميل"}}
+ LaunchedEffect(Unit){AutoNudgeReceiver.schedule(c);while(true){now=System.currentTimeMillis();delay(1000)}}
+ LaunchedEffect(Unit){if(repo.connected())try{val x=repo.load();accounts=x.first;favorites=x.second;}catch(e:Exception){error=e.message?:"تعذر التحميل"}}
  val shown=accounts.filter{a->(if(query.isNotBlank()) true else when(tab){0->(a.balance?:0.0)<0;1->(a.balance?:0.0)>0;2->a.key in favorites;else->false})&&(query.isBlank()||listOf(a.name,a.currency,a.balance?.toString()?: "",a.number?:"").any{it.contains(query,true)})}.sortedWith(compareByDescending<Account>{it.changed}.thenBy{it.name})
  CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { MaterialTheme(colorScheme=lightColorScheme(primary=ink,secondary=gold,background=Color(0xFFF3F5F7))){
  Scaffold(topBar={TopAppBar(
   navigationIcon={if(showSettings)IconButton(onClick={showSettings=false}){Icon(Icons.Default.ArrowBack,"رجوع")}},
   title={Column{Text(if(showSettings)"إعدادات التنبيه" else "التام للتجارة",fontWeight=FontWeight.Bold);Text(if(showSettings)"اختيار صوت التذكيرات" else "إدارة ومتابعة أرصدة العملاء",fontSize=12.sp,color=Color.Gray)}},
   actions={
-   if(!showSettings) IconButton(enabled=repo.connected()&&!busy,onClick={pdfPicker.launch(arrayOf("application/pdf"))}){Icon(Icons.Default.UploadFile,"استيراد كشف PDF")}
-   if(!showSettings) IconButton(enabled=repo.connected()&&!busy,onClick={scope.launch{busy=true;try{val x=repo.load();accounts=x.first;favorites=x.second;if(repo.shouldNotifyForImport(x.third))showImportNotification(c,accounts.size,x.third);error="";info=""}catch(e:Exception){error=e.message?:"تعذر التحديث"};busy=false}}){Icon(Icons.Default.Sync,"تحديث")}
+      if(!showSettings) IconButton(enabled=repo.connected()&&!busy,onClick={scope.launch{busy=true;try{val x=repo.load();accounts=x.first;favorites=x.second;;error=""}catch(e:Exception){error=e.message?:"تعذر التحديث"};busy=false}}){Icon(Icons.Default.Sync,"تحديث")}
    Box { IconButton(onClick={menuExpanded=true}){Icon(Icons.Default.MoreVert,"المزيد")}
     DropdownMenu(expanded=menuExpanded,onDismissRequest={menuExpanded=false}){
      DropdownMenuItem(text={Text("إعدادات أصوات التنبيه")},leadingIcon={Icon(Icons.Default.Notifications,null)},onClick={menuExpanded=false;showSettings=true})
@@ -147,8 +125,7 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
   )
   Spacer(Modifier.height(8.dp));OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("بحث باسم العميل أو العملة أو الرصيد")},leadingIcon={Icon(Icons.Default.Search,null)})
   if(error.isNotBlank())Text(error,color=red,modifier=Modifier.padding(6.dp))
-  if(info.isNotBlank())Text(info,color=green,modifier=Modifier.padding(6.dp))
-  if(!repo.connected()){
+    if(!repo.connected()){
    Card(Modifier.fillMaxWidth().padding(top=12.dp),colors=CardDefaults.cardColors(containerColor=Color.White)){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
     Text("ربط قاعدة البيانات الحالية",fontWeight=FontWeight.Bold,fontSize=18.sp);Text("أدخل رمز الوصول الحالي للدفتر. لا يُحفظ الرمز الأصلي؛ تحفظ جلسة الجهاز مشفرة.")
     OutlinedTextField(code,{code=it},Modifier.fillMaxWidth(),label={Text("رمز الوصول")},visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),singleLine=true)
@@ -220,15 +197,3 @@ private fun writeReminders(c:android.content.Context,rs:List<Reminder>){val a=JS
 private fun money(v:Double?):String = if(v==null) "غير متوفر" else NumberFormat.getNumberInstance(Locale("ar")).apply{minimumFractionDigits=2;maximumFractionDigits=2}.format(kotlin.math.abs(v))
 private fun remain(s:Long):String="المتبقي: "+(s/86400)+" يوم "+((s%86400)/3600)+" ساعة "+((s%3600)/60)+" دقيقة "+(s%60)+" ثانية"
 
-private fun showImportNotification(c:android.content.Context,count:Int,date:String?){
- val manager=c.getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
- if(Build.VERSION.SDK_INT>=26)manager.createNotificationChannel(android.app.NotificationChannel("ledger_updates","تحديثات الأرصدة",android.app.NotificationManager.IMPORTANCE_DEFAULT))
- val n=NotificationCompat.Builder(c,"ledger_updates").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("تم تحديث أرصدة العملاء").setContentText("تم تحديث "+count+" حساب بتاريخ "+(date?:"")).setAutoCancel(true).build()
- try{manager.notify(81001,n)}catch(_:SecurityException){}
-}
-
-private fun sourceDisplayName(c:android.content.Context,uri:Uri):String = try {
- c.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use { cursor ->
-  if(cursor.moveToFirst()) cursor.getString(cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)) else null
- }?.takeIf{it.isNotBlank()} ?: "كشف PDF"
-} catch(_:Exception) { "كشف PDF" }
