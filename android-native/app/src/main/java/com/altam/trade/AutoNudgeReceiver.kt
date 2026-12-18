@@ -81,8 +81,8 @@ class AutoNudgeReceiver : BroadcastReceiver() {
                 set(Calendar.MILLISECOND, 0)
             }
             var slot = -1
-            for (i in HOURS.indices) {
-                next.set(Calendar.HOUR_OF_DAY, HOURS[i])
+            for (hour in readHours(context)) {
+                next.set(Calendar.HOUR_OF_DAY, hour)
                 next.set(Calendar.MINUTE, 0)
                 if (next.timeInMillis > now) {
                     slot = i
