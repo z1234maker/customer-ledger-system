@@ -67,23 +67,6 @@ class LedgerRepository(context:Context) {
   val importedOn=if(rows.length()>0) rows.getJSONObject(0).optString("imported_on").ifBlank{null} else null
   return Triple(a,f,importedOn)
  }
- suspend fun importSnapshot(snapshot:PdfLedgerSnapshot,sourceFile:String):JSONObject {
-  val rows=JSONArray()
-  snapshot.accounts.forEach { account ->
-   rows.put(JSONObject()
-    .put("account_key",account.key)
-    .put("account_number",account.number ?: JSONObject.NULL)
-    .put("customer_name",account.name)
-    .put("balance",account.balance ?: JSONObject.NULL)
-    .put("currency",account.currency))
-  }
-  val body=JSONObject()
-   .put("accounts",rows)
-   .put("preferences",JSONArray())
-   .put("imported_on",snapshot.importedOn)
-   .put("source_file",sourceFile)
-  return request("POST",body)
- }
  suspend fun setFavorite(key:String,isFavorite:Boolean) { request("POST",JSONObject().put("action","favorite").put("account_key",key).put("is_favorite",isFavorite)) }
 
 }
