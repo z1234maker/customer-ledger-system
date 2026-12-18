@@ -21,14 +21,7 @@ class AutoNudgeReceiver : BroadcastReceiver() {
         if (!isEnabled(context)) return
         ensureChannel(context)
         val slot = intent?.getIntExtra(EXTRA_SLOT, 0) ?: 0
-        val messages = listOf(
-            "ألقِ نظرة على حساباتك",
-            "حان وقت مراجعة الأرصدة",
-            "لا تنسَ متابعة الديون المستحقة",
-            "راجع الحسابات التي تحتاج إلى تحصيل",
-            "خطوة صغيرة الآن تحفظ حساباتك مرتبة",
-            "افتح التام للتجارة واطمئن على حساباتك"
-        )
+        val messages = readMessages(context)
         val open = PendingIntent.getActivity(
             context, NOTIFICATION_ID,
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -57,7 +50,28 @@ class AutoNudgeReceiver : BroadcastReceiver() {
         private const val EXTRA_SLOT = "nudge_slot"
         private const val REQUEST_CODE = 917260
         private const val NOTIFICATION_ID = 917260
-        private val HOURS = intArrayOf(9, 11, 13, 15, 17, 19)
+        private val DEFAULT_HOURS = intArrayOf(9, 11, 13, 15, 17, 19)
+
+        private fun readHours(context: Context): IntArray {
+            val raw = context.getSharedPreferences("altam_settings", Context.MODE_PRIVATE)
+                .getString("daily_nudge_hours", null) ?: return DEFAULT_HOURS
+            val parsed = raw.split(",").mapNotNull { it.trim().toIntOrNull() }.filter { it in 0..23 }.distinct().sorted()
+            return parsed.takeIf { it.isNotEmpty() }?.toIntArray() ?: DEFAULT_HOURS
+        }
+
+        private fun readMessages(context: Context): List<String> = try {
+            val raw = context.getSharedPreferences("altam_settings", Context.MODE_PRIVATE)
+                .getString("daily_nudge_messages", null)
+            if (raw.isNullOrBlank()) listOf(
+                "ألقِ نظرة على حساباتك", "حان وقت مراجعة الأرصدة",
+                "لا تنسَ متابعة الديون المستحقة", "راجع الحسابات التي تحتاج إلى تحصيل",
+                "خطوة صغيرة الآن تحفظ حساباتك مرتبة", "افتح التام للتجارة واطمئن على حساباتك"
+            ) else {
+                val arr = org.json.JSONArray(raw)
+                (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+                    .ifEmpty { listOf("ألقِ نظرة على حساباتك") }
+            }
+        } catch (_: Exception) { listOf("ألقِ نظرة على حساباتك") }
 
         fun schedule(context: Context) {
             if (!isEnabled(context)) return
@@ -77,7 +91,7 @@ class AutoNudgeReceiver : BroadcastReceiver() {
             }
             if (slot == -1) {
                 next.add(Calendar.DAY_OF_YEAR, 1)
-                next.set(Calendar.HOUR_OF_DAY, HOURS[0])
+                next.set(Calendar.HOUR_OF_DAY, readHours(context)[0])
                 next.set(Calendar.MINUTE, 0)
                 slot = 0
             }
