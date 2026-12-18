@@ -76,7 +76,7 @@ class MainActivity:ComponentActivity(){override fun onCreate(savedInstanceState:
   navigationIcon={if(showSettings)IconButton(onClick={showSettings=false}){Icon(Icons.Default.ArrowBack,"رجوع")}},
   title={Column{Text(if(showSettings)"إعدادات التنبيه" else "التام للتجارة",fontWeight=FontWeight.Bold);Text(if(showSettings)"اختيار صوت التذكيرات" else "إدارة ومتابعة أرصدة العملاء",fontSize=12.sp,color=Color.Gray)}},
   actions={
-      if(!showSettings) IconButton(enabled=repo.connected()&&!busy,onClick={scope.launch{busy=true;try{val x=repo.load();accounts=x.first;favorites=x.second;;error=""}catch(e:Exception){error=e.message?:"تعذر التحديث"};busy=false}}){Icon(Icons.Default.Sync,"تحديث")}
+      if(!showSettings) IconButton(enabled=repo.connected()&&!busy,onClick={scope.launch{busy=true;try{val x=repo.load();accounts=x.first;favorites=x.second;error=""}catch(e:Exception){error=e.message?:"تعذر التحديث"};busy=false}}){Icon(Icons.Default.Sync,"تحديث")}
    Box { IconButton(onClick={menuExpanded=true}){Icon(Icons.Default.MoreVert,"المزيد")}
     DropdownMenu(expanded=menuExpanded,onDismissRequest={menuExpanded=false}){
      DropdownMenuItem(text={Text("إعدادات أصوات التنبيه")},leadingIcon={Icon(Icons.Default.Notifications,null)},onClick={menuExpanded=false;showSettings=true})
