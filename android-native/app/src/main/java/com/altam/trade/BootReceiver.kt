@@ -7,6 +7,7 @@ import org.json.JSONArray
 class BootReceiver:BroadcastReceiver(){
  override fun onReceive(context:Context,intent:Intent){
   if(intent.action!=Intent.ACTION_BOOT_COMPLETED)return
+  AutoNudgeReceiver.schedule(context)
   try{
    val raw=context.getSharedPreferences("altam_reminders",0).getString("items","[]")?:"[]"
    val rows=JSONArray(raw)
